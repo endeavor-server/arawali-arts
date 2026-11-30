@@ -157,6 +157,14 @@ Embedded directly into `website/trade.html` and every commercial invoice:
 - **Application Path**: `/opt/apps/arawali-arts`
 - **Docker Container**: `arawali-web` (Running Nginx, auto-restarting)
 
+### Catalog Admin & Agent API
+- **Admin console**: `/admin/` (staff session, CSRF, 12-hour expiry).
+- **Agent API**: `/api/v1/` (Bearer keys, scopes, OpenAPI, idempotency, dry-run batches).
+- **Runtime state**: `/data/catalog.db`, `/data/site/releases`, `/data/site/current`, `/data/media`.
+- **Publication**: every mutation stages a release and atomically swaps `current`; failed builds leave the prior release live.
+- **Operations**: see `docs/CATALOG_ADMIN_API.md` for credentials, scopes, backups, restore, and rebuild behavior.
+- **Snapshots**: the 144-page flipbook and offline PDF remain separate snapshot artifacts.
+
 ### Routine Deployment Command (Run from Local Mac Workspace)
 ```bash
 # 1. Commit and push local changes
