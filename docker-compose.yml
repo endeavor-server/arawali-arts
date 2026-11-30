@@ -7,9 +7,13 @@ services:
       - "127.0.0.1:8088:80"
     volumes:
       - ./:/usr/share/nginx/html:ro
+      - ./catalog-data/site:/usr/share/nginx/html/runtime:ro
       - ./server/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - lead-api
+      lead-api:
+        condition: service_started
+      catalog-api:
+        condition: service_healthy
 
   lead-api:
     image: python:3.12-alpine
@@ -18,7 +22,32 @@ services:
     command: python /app/lead_api.py
     environment:
       - DATA_DIR=/data
-      - ADMIN_TOKEN=${ARAWALI_ADMIN_TOKEN:-change-me}
+      - ADMIN_TOKEN=${ARAWALI_ADMIN_TOKEN:-}
     volumes:
       - ./server:/app:ro
       - ./leads:/data
+
+  catalog-api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.catalog
+    container_name: arawali-catalog-api
+    restart: unless-stopped
+    environment:
+      - PROJECT_ROOT=/workspace
+      - DATA_DIR=/data
+      - ARAWALI_ADMIN_PASSWORD=${ARAWALI_ADMIN_PASSWORD:?set ARAWALI_ADMIN_PASSWORD in the host environment}
+      - ARAWALI_PUBLIC_ORIGIN=https://arawali.endeavoracademy.us
+      - ARAWALI_BUILD_TIMEOUT=120
+      - ARAWALI_LOCK_TIMEOUT=10
+    volumes:
+      - ./website:/workspace/website:ro
+      - ./tools:/workspace/tools:ro
+      - ./assets:/workspace/assets:ro
+      - ./catalog-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s

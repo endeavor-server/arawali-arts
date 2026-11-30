@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /website/leads/
+
+Sitemap: https://arawali.endeavoracademy.us/website/sitemap.xml
