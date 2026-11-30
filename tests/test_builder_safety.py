@@ -62,6 +62,19 @@ def run_builder(project: Path, harness: Path):
     )
 
 
+def test_builder_can_run_twice_against_its_own_taxonomy_output(tmp_path):
+    project, harness = make_project(tmp_path, [product()])
+    (project / "website" / "catalog.html").write_text(
+        "<script>\n      const divisions = [\n"
+        "        { id: 'tabletop', name: 'Old', prefixes: ['Cat 01'] }\n"
+        "      ];\n</script>",
+        encoding="utf-8",
+    )
+    assert run_builder(project, harness).returncode == 0
+    second = run_builder(project, harness)
+    assert second.returncode == 0, second.stderr
+
+
 def test_builder_uses_runtime_root_and_neutralizes_hostile_output(tmp_path):
     manifest = {
         "products": {

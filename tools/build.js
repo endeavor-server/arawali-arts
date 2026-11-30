@@ -690,7 +690,7 @@ function regenerateCatalogDivisions() {
     name: division.name,
     prefixes: division.categories.map((cat) => `Cat ${String(cat.no).padStart(2, '0')}`)
   }));
-  const pattern = /const divisions = \[[\s\S]*?\n      \];/;
+  const pattern = /const divisions = \[[\s\S]*?\];/;
   if (!pattern.test(html)) throw new Error('Could not locate catalog.html division configuration');
   html = html.replace(pattern, `const divisions = ${safeJson(config)};`);
   fs.writeFileSync(file, html, 'utf8');
