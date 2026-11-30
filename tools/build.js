@@ -324,7 +324,7 @@ function webpOf(img) {
 function productPage(p, related) {
   const img = relImage(p);
   const webp = webpOf(img);
-  const hasWebp = fs.existsSync(path.join(ROOT, webp.replace(/^(\.\.\/)+/, '')));
+  const hasWebp = fs.existsSync(path.join(ASSET_ROOT, webp.replace(/^(\.\.\/)+/, '')));
   const title = `${p.Product_Name} — ${p.SKU} | Arawali Arts Jodhpur`;
   const desc = `${p.Product_Name}. ${p.Material_Construction}. ${p.Dimensions}. FOB Mundra ${p.FOB_Mundra_USD}. MOQ ${p.MOQ}. ${p.LeadTime}.`;
   const jsonld = {

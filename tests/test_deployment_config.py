@@ -16,6 +16,9 @@ def test_compose_has_catalog_service_and_persistent_runtime():
     assert "ARAWALI_ADMIN_PASSWORD" in compose
     assert "DATA_DIR=/data" in compose
     assert "./catalog-data:/data" in compose
+    assert "./admin:/usr/share/nginx/html/admin:ro" in compose
+    assert "./assets:/usr/share/nginx/html/assets:ro" in compose
+    assert "./:/usr/share/nginx/html:ro" not in compose
     assert "condition: service_healthy" in compose
     assert "healthcheck:" in compose
 
@@ -32,6 +35,8 @@ def test_nginx_routes_catalog_and_serves_runtime_release():
     assert 'Cache-Control "no-cache"' in nginx
     assert "X-Robots-Tag" in nginx
     assert "client_max_body_size 10m" in nginx
+    assert "Content-Security-Policy" in nginx
+    assert "location = /api/admin" in nginx
 
 
 def test_root_robots_disallows_admin_and_api():

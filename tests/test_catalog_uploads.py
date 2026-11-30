@@ -37,7 +37,7 @@ def test_admin_upload_creates_jpeg_and_webp_derivatives(tmp_path):
         assert body["webp_path"].startswith("../assets/webp/uploads/")
         assert body["width"] == 1200
         assert body["height"] == 800
-        media = client.app.state.settings.data_dir / "media"
+        media = client.app.state.settings.runtime_root / "media"
         image_file = media / "uploads" / body["image_path"].split("/")[-1]
         assert image_file.exists()
         webp_dir = media / "webp" / "uploads"
@@ -66,6 +66,14 @@ def test_upload_rejects_corrupt_oversized_and_traversal_inputs(tmp_path):
             headers=headers(token),
         )
         assert gif.status_code == 422
+
+        huge = client.post(
+            "/api/admin/uploads",
+            data={"sku": "AA-TT-001"},
+            files={"file": ("huge.png", png_bytes(7000, 10), "image/png")},
+            headers=headers(token),
+        )
+        assert huge.status_code == 422
 
         traversal = client.post(
             "/api/admin/uploads",

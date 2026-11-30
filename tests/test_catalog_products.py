@@ -116,6 +116,16 @@ def test_failed_build_is_reported_without_losing_saved_product(tmp_path):
         assert client.get("/api/admin/products/AA-TT-003").status_code == 200
 
 
+def test_locked_build_returns_retryable_conflict_without_losing_product(tmp_path):
+    with admin_client(tmp_path) as client:
+        token = csrf(client)
+        client.app.state.publisher = lambda *a, **k: {"status": "locked", "retryable": True, "error": "busy", "duration_ms": 1}
+        response = client.post("/api/admin/products", json=product("AA-TT-005"), headers=headers(token))
+        assert response.status_code == 409
+        assert response.headers.get("retry-after") == "5"
+        assert client.get("/api/admin/products/AA-TT-005").status_code == 200
+
+
 def test_build_history_and_stats(tmp_path):
     with admin_client(tmp_path) as client:
         token = csrf(client)

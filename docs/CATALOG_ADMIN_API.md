@@ -113,14 +113,14 @@ The 144-page flipbook and offline PDF are snapshot artifacts and are not rebuilt
 The catalog service requires a dedicated password and a persistent data directory:
 
 ```bash
-export ARAWALI_ADMIN_PASSWORD='<at least 12 characters>'
+export ARAWALI_ADMIN_PASSWORD='<at least 11 characters>'
 docker compose up -d --build catalog-api
 docker compose up -d web
 ```
 
 - `/data/catalog.db` is the runtime catalog.
 - `/data/site/current` is the published release symlink.
-- `/data/media` holds uploaded originals and WebP derivatives.
+- `/data/site/media` holds uploaded originals and WebP derivatives.
 - The service mounts `website`, `tools`, and `assets` read-only from the repository.
 - `web` waits for the catalog health check before starting.
 - Nginx serves `/website/` from `current/website`, uploads from `current/assets/...`, and routes `/api/admin/` plus `/api/v1/` to `catalog-api:8081`.

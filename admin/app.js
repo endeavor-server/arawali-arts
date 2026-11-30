@@ -43,6 +43,14 @@
     toast.timer = setTimeout(() => { node.hidden = true; }, 4200);
   }
 
+  function reportBuild(build, successMessage) {
+    if (build && build.status !== "success") {
+      toast(`${successMessage} Site build ${build.status}: ${build.error || "retry from Builds"}.`);
+    } else {
+      toast(successMessage);
+    }
+  }
+
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     let body = options.body;
@@ -144,15 +152,26 @@
     }
   }
 
+  async function loadAllProducts(status) {
+    const all = [];
+    let offset = 0;
+    for (;;) {
+      const page = await api(`/api/admin/products?status=${encodeURIComponent(status)}&limit=200&offset=${offset}`);
+      all.push(...(page.products || []));
+      if (!page.products || !page.products.length || all.length >= page.total) return all;
+      offset += page.products.length;
+    }
+  }
+
   async function loadDashboard() {
     try {
       const [stats, products, builds] = await Promise.all([
         api("/api/admin/stats"),
-        api(`/api/admin/products?status=${encodeURIComponent(state.status)}&limit=200`),
+        loadAllProducts(state.status),
         api("/api/admin/builds"),
       ]);
       state.stats = stats;
-      state.products = products.products || [];
+      state.products = products;
       state.builds = builds.builds || [];
       renderStats();
       renderProducts();
@@ -199,16 +218,16 @@
   async function deleteProduct(record) {
     if (!window.confirm(`Delete ${record.sku}? It can be restored later.`)) return;
     try {
-      await api(`/api/admin/products/${encodeURIComponent(record.sku)}?expected_version=${record.version}`, { method: "DELETE" });
-      toast("Product deleted. The site is rebuilding.");
+      const response = await api(`/api/admin/products/${encodeURIComponent(record.sku)}?expected_version=${record.version}`, { method: "DELETE" });
+      reportBuild(response.build, "Product deleted.");
       await loadDashboard();
     } catch (error) { toast(error.message); }
   }
 
   async function restoreProduct(record) {
     try {
-      await api(`/api/admin/products/${encodeURIComponent(record.sku)}/restore`, { method: "POST" });
-      toast("Product restored. The site is rebuilding.");
+      const response = await api(`/api/admin/products/${encodeURIComponent(record.sku)}/restore`, { method: "POST" });
+      reportBuild(response.build, "Product restored.");
       await loadDashboard();
     } catch (error) { toast(error.message); }
   }
@@ -235,14 +254,15 @@
     try {
       const upload = await uploadImage(payload.SKU);
       if (upload) payload.Image = upload.image_path;
+      let response;
       if (mode === "edit") {
         const version = Number(form.elements.expected_version.value);
-        await api(`/api/admin/products/${encodeURIComponent(payload.SKU)}`, { method: "PATCH", body: { expected_version: version, ...payload } });
+        response = await api(`/api/admin/products/${encodeURIComponent(payload.SKU)}`, { method: "PATCH", body: { expected_version: version, ...payload } });
       } else {
-        await api("/api/admin/products", { method: "POST", body: payload });
+        response = await api("/api/admin/products", { method: "POST", body: payload });
       }
       closeDrawer();
-      toast(mode === "edit" ? "Product updated." : "Product added.");
+      reportBuild(response.build, mode === "edit" ? "Product updated." : "Product added.");
       await loadDashboard();
     } catch (err) {
       error.textContent = err.message;

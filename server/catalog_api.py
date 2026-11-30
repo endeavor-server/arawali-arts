@@ -29,6 +29,8 @@ from .catalog_security import (
 )
 from .catalog_store import ConflictError, Database, NotFoundError, Product, StoreError, ValidationError
 
+Image.MAX_IMAGE_PIXELS = 20_000_000
+
 
 class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
@@ -131,8 +133,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = app.state.publisher(
             settings.runtime_root,
             settings.project_root,
-            db.export_products(),
-            db.manifest(),
+            db.export_products,
+            db.manifest,
             timeout=settings.build_timeout,
             lock_timeout=settings.lock_timeout,
         )
@@ -143,6 +145,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             str(result.get("output") or result.get("error") or ""),
             int(result.get("duration_ms") or 0),
         )
+        if result.get("status") == "locked" and actor != "system":
+            raise HTTPException(status_code=409, detail="catalog build is busy; retry shortly", headers={"Retry-After": "5"})
         return result
 
     def idempotency_start(request: Request, actor: str, payload: Any):
@@ -183,6 +187,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["ETag"] = f'"{record["version"]}"'
         return response
 
+    def rate_guard(request: Request, bucket: str, limit: int, window: int = 60, subject: str | None = None) -> None:
+        if security.rate_limited(subject or client_ip(request), bucket, limit, window):
+            raise HTTPException(status_code=429, detail="rate limit exceeded", headers={"Retry-After": str(window)})
+
     def save_image(data: bytes, sku: str, actor: str) -> dict[str, Any]:
         if not re.match(r"^[A-Z0-9][A-Z0-9-]{2,31}$", sku.upper()):
             raise HTTPException(status_code=422, detail="invalid SKU for image upload")
@@ -192,9 +200,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             probe = Image.open(io.BytesIO(data))
             if probe.format not in {"JPEG", "PNG", "WEBP"}:
                 raise ValueError("unsupported image format")
+            probe_width, probe_height = probe.size
+            if (
+                probe_width < 10
+                or probe_height < 10
+                or probe_width * probe_height > 20_000_000
+                or max(probe_width, probe_height) > 6000
+            ):
+                raise HTTPException(status_code=422, detail="image dimensions are not allowed")
             probe.verify()
             image = Image.open(io.BytesIO(data))
             image = ImageOps.exif_transpose(image).convert("RGB")
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(status_code=422, detail="file must be a valid JPEG, PNG, or WebP image")
         width, height = image.size
@@ -204,8 +222,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
             width, height = image.size
         stem = f"{sku.lower().replace('-', '_')}-{hashlib.sha256(data).hexdigest()[:10]}"
-        uploads = settings.data_dir / "media" / "uploads"
-        webps = settings.data_dir / "media" / "webp" / "uploads"
+        uploads = settings.runtime_root / "media" / "uploads"
+        webps = settings.runtime_root / "media" / "webp" / "uploads"
         uploads.mkdir(parents=True, exist_ok=True)
         webps.mkdir(parents=True, exist_ok=True)
         jpeg = uploads / f"{stem}.jpg"
@@ -269,7 +287,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True, "keys": security.list_api_keys()}
 
     @app.post("/api/admin/keys", operation_id="admin_keys_create")
-    def keys_create(payload: KeyIn, session: dict[str, Any] = Depends(admin_mutation)):
+    def keys_create(request: Request, payload: KeyIn, session: dict[str, Any] = Depends(admin_mutation)):
+        rate_guard(request, "keys:create", 10, 3600)
         try:
             expires_at = None if payload.expires_days is None else int(time.time()) + payload.expires_days * 86400
             key = security.create_api_key(payload.name, payload.scopes, expires_at)
@@ -410,7 +429,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True, "products": db.export_products(), "manifest": db.manifest()}
 
     @app.post("/api/admin/rebuild", operation_id="admin_rebuild")
-    def admin_rebuild(session: dict[str, Any] = Depends(admin_mutation)):
+    def admin_rebuild(request: Request, session: dict[str, Any] = Depends(admin_mutation)):
+        rate_guard(request, "rebuild:admin", 3, 60)
         return {"ok": True, "build": run_build("admin", "manual")}
 
     @app.get("/api/v1/schema", operation_id="catalog_schema")
@@ -593,10 +613,11 @@ Docs: GET /openapi.json and GET /docs.
 
     @app.post("/api/v1/categories", operation_id="categories_create")
     def categories_create(payload: CategoryIn, key: dict[str, Any] = Depends(require_scope("products:write"))):
-        return {"ok": True, "category": db.create_category(payload.no, payload.title, payload.department, payload.division_id)}
+        return {"ok": True, "category": db.create_category(payload.no, payload.title, payload.department, payload.division_id, actor=f"key:{key['id']}")}
 
     @app.post("/api/v1/rebuild", operation_id="catalog_rebuild")
-    def catalog_rebuild(key: dict[str, Any] = Depends(require_scope("site:rebuild"))):
+    def catalog_rebuild(request: Request, key: dict[str, Any] = Depends(require_scope("site:rebuild"))):
+        rate_guard(request, "rebuild:agent", 3, 60, subject=f"key:{key['id']}")
         return {"ok": True, "build": run_build(f"key:{key['id']}", "manual")}
 
     @app.get("/api/v1/builds", operation_id="catalog_builds")
@@ -608,8 +629,11 @@ Docs: GET /openapi.json and GET /docs.
         return {"ok": True, "entries": security.list_audit(limit)}
 
     @app.get("/api/v1/export", operation_id="catalog_export")
-    def catalog_export(_: dict[str, Any] = Depends(require_scope("products:read"))):
-        return {"ok": True, "products": db.export_products(), "manifest": db.manifest()}
+    def catalog_export(key: dict[str, Any] = Depends(require_scope("products:read"))):
+        manifest = db.manifest()
+        if "products:read_deleted" not in key["scopes"]:
+            manifest.pop("deleted", None)
+        return {"ok": True, "products": db.export_products(), "manifest": manifest}
 
     @app.post("/api/admin/uploads", operation_id="admin_upload")
     async def admin_upload(
@@ -618,6 +642,7 @@ Docs: GET /openapi.json and GET /docs.
         file: UploadFile = File(...),
         session: dict[str, Any] = Depends(admin_mutation),
     ):
+        rate_guard(request, "upload:admin", 10, 60)
         data = await file.read(5 * 1024 * 1024 + 1)
         return {"ok": True, **save_image(data, sku, "admin")}
 
@@ -628,6 +653,7 @@ Docs: GET /openapi.json and GET /docs.
         file: UploadFile = File(...),
         key: dict[str, Any] = Depends(require_scope("products:write")),
     ):
+        rate_guard(request, "upload:agent", 10, 60, subject=f"key:{key['id']}")
         data = await file.read(5 * 1024 * 1024 + 1)
         return {"ok": True, **save_image(data, sku, f"key:{key['id']}")}
 

@@ -91,16 +91,41 @@ def validate_staged_site(release: Path) -> None:
         raise PublishError("staged build is missing product pages")
 
 
+def _resolve(value: Any) -> Any:
+    return value() if callable(value) else value
+
+
+def _prune_releases(runtime: Path, keep: int = 5) -> None:
+    releases_dir = runtime / "releases"
+    if not releases_dir.is_dir():
+        return
+    current = runtime / "current"
+    current_target = current.resolve() if current.exists() else None
+    releases = sorted(
+        [path for path in releases_dir.iterdir() if path.is_dir()],
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for release in releases[keep:]:
+        if current_target is None or release.resolve() != current_target:
+            shutil.rmtree(release, ignore_errors=True)
+
+
 def publish_site(
     runtime_root: str | Path,
     repo_root: str | Path,
-    products: list[dict[str, Any]],
-    manifest: dict[str, Any],
+    products: list[dict[str, Any]] | Any,
+    manifest: dict[str, Any] | Any,
     *,
     timeout: float = DEFAULT_TIMEOUT,
     lock_timeout: float = DEFAULT_LOCK_TIMEOUT,
 ) -> dict[str, Any]:
-    """Build into a new release and atomically point current at it."""
+    """Build into a new release and atomically point current at it.
+
+    ``products`` and ``manifest`` may be callables. They are evaluated only
+    after the build lock is held, so concurrent writers cannot publish an
+    older snapshot after a newer one.
+    """
     runtime = Path(runtime_root).resolve()
     repo = Path(repo_root).resolve()
     started = time.monotonic()
@@ -115,11 +140,13 @@ def publish_site(
     release_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + uuid.uuid4().hex[:8]
     release = runtime / "releases" / release_id
     try:
+        products_value = _resolve(products)
+        manifest_value = _resolve(manifest)
         (runtime / "releases").mkdir(parents=True, exist_ok=True)
         release.mkdir()
         _seed_release(runtime, repo, release)
-        _write_json(release / "website" / "products_500.json", products)
-        _write_json(release / "website" / "catalog_manifest.json", manifest)
+        _write_json(release / "website" / "products_500.json", products_value)
+        _write_json(release / "website" / "catalog_manifest.json", manifest_value)
         asset_view = release / ".asset-view"
         _build_asset_view(repo, release, asset_view)
 
@@ -143,6 +170,7 @@ def publish_site(
         tmp_link = runtime / (".current-" + uuid.uuid4().hex)
         os.symlink(os.path.join("releases", release_id), tmp_link, target_is_directory=True)
         os.replace(tmp_link, runtime / "current")
+        _prune_releases(runtime)
         return {
             "status": "success",
             "release": release_id,

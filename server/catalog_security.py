@@ -28,7 +28,7 @@ class Security:
         self._hits: dict[tuple[str, str], list[float]] = defaultdict(list)
 
     def password_ok(self, password: str) -> bool:
-        return hmac.compare_digest(str(password or ""), self.settings.admin_password)
+        return hmac.compare_digest(str(password or "").encode("utf-8"), self.settings.admin_password.encode("utf-8"))
 
     def rate_limited(self, ip: str, bucket: str, limit: int, window: int = 900) -> bool:
         current = time.time()

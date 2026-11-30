@@ -85,6 +85,8 @@ def test_agent_version_conflict_deleted_scope_and_rebuild(tmp_path):
 
         read_only = key_for(client, ["products:read"])
         assert client.get("/api/v1/products/AA-TT-001?include_deleted=true", headers=auth(read_only)).status_code == 403
+        export = client.get("/api/v1/export", headers=auth(read_only)).json()
+        assert "deleted" not in export["manifest"]
 
         rebuild = client.post("/api/v1/rebuild", headers=auth(secret))
         assert rebuild.status_code == 200
@@ -133,6 +135,16 @@ def test_agent_batch_dry_run_invalid_and_atomic_apply(tmp_path):
         assert applied.json()["applied"] is True
         assert [item["status"] for item in applied.json()["results"]] == ["created", "created"]
         assert client.get("/api/v1/products", headers=auth(secret)).json()["total"] == 3
+
+
+def test_agent_rebuild_is_rate_limited(tmp_path):
+    with admin_client(tmp_path) as client:
+        secret = key_for(client, ["site:rebuild"])
+        for _ in range(3):
+            assert client.post("/api/v1/rebuild", headers=auth(secret)).status_code == 200
+        denied = client.post("/api/v1/rebuild", headers=auth(secret))
+        assert denied.status_code == 429
+        assert denied.headers.get("retry-after") == "60"
 
 
 def test_agent_discovery_and_export(tmp_path):

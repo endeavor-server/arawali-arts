@@ -32,8 +32,8 @@ DIVISION_BY_CAT = {
     2: "wall-decor", 16: "wall-decor", 38: "wall-decor", 39: "wall-decor", 45: "wall-decor", 48: "wall-decor",
     6: "lighting-hearth", 12: "lighting-hearth", 26: "lighting-hearth", 35: "lighting-hearth", 41: "lighting-hearth",
     10: "garden-outdoor", 23: "garden-outdoor", 30: "garden-outdoor", 34: "garden-outdoor", 43: "garden-outdoor", 50: "garden-outdoor",
-    8: "office-vanity", 11: "office-vanity", 27: "office-vanity", 29: "office-vanity", 32: "office-vanity", 36: "office-vanity", 42: "office-vanity",
-    17: "kids-leisure", 18: "kids-leisure", 19: "kids-leisure", 20: "kids-leisure", 21: "kids-leisure", 46: "kids-leisure", 49: "kids-leisure",
+    8: "office-vanity", 11: "office-vanity", 29: "office-vanity", 32: "office-vanity", 36: "office-vanity", 42: "office-vanity",
+    17: "kids-leisure", 18: "kids-leisure", 19: "kids-leisure", 20: "kids-leisure", 21: "kids-leisure", 27: "kids-leisure", 46: "kids-leisure", 49: "kids-leisure",
 }
 DEPT_FALLBACK_DIVISION = {
     "furniture": "living-dining",
@@ -103,7 +103,16 @@ class Product(BaseModel):
             raise ValueError("SKU must be 3–32 uppercase letters, digits, or hyphens")
         return value
 
-    @field_validator("Product_Name", "Material_Construction", "Style_Trend", "Dimensions", "LeadTime", "Description")
+    @field_validator("Product_Name")
+    @classmethod
+    def product_name(cls, value: str) -> str:
+        if not 3 <= len(value) <= 160:
+            raise ValueError("Product_Name must be 3–160 characters")
+        if "\x00" in value:
+            raise ValueError("text cannot contain NUL")
+        return value
+
+    @field_validator("Material_Construction", "Style_Trend", "Dimensions", "LeadTime", "Description")
     @classmethod
     def nonempty_text(cls, value: str) -> str:
         if not value or len(value) > 2000:
@@ -357,7 +366,7 @@ class Database:
             rows = conn.execute("SELECT * FROM categories ORDER BY no").fetchall()
             return [dict(row) for row in rows]
 
-    def create_category(self, no: int, title: str, department: str, division_id: str) -> dict[str, Any]:
+    def create_category(self, no: int, title: str, department: str, division_id: str, actor: str = "admin") -> dict[str, Any]:
         if no < 1 or no > 99 or len(title) > 160 or department not in DEPARTMENTS or division_id not in DIVISIONS:
             raise ValidationError("invalid category metadata")
         with self.connection() as conn:
@@ -370,7 +379,7 @@ class Database:
                 "INSERT INTO categories (no,title,department,division_id,created_at) VALUES (?,?,?,?,?)",
                 (no, title, department, division_id, now()),
             )
-            self._audit(conn, "admin", "category.create", "category", str(no), {"title": title, "department": department, "division_id": division_id})
+            self._audit(conn, actor, "category.create", "category", str(no), {"title": title, "department": department, "division_id": division_id})
             return dict(conn.execute("SELECT * FROM categories WHERE no=?", (no,)).fetchone())
 
     def create_product(self, data: dict[str, Any], actor: str = "admin") -> dict[str, Any]:
@@ -413,10 +422,12 @@ class Database:
             merged = {**current, **patch, "SKU": row["sku"]}
             item = Product.model_validate(merged)
             self._category(conn, item.Category, item.Department)
-            conn.execute(
-                "UPDATE products SET data_json=?, version=version+1, updated_at=? WHERE sku=?",
-                (item.model_dump_json(), now(), row["sku"]),
+            cursor = conn.execute(
+                "UPDATE products SET data_json=?, version=version+1, updated_at=? WHERE sku=? AND version=?",
+                (item.model_dump_json(), now(), row["sku"], expected_version),
             )
+            if cursor.rowcount != 1:
+                raise ConflictError(f"Version conflict while updating {row['sku']}")
             self._audit(conn, actor, "product.update", "product", row["sku"], {"from_version": expected_version, "fields": sorted(patch)})
             updated = conn.execute("SELECT * FROM products WHERE sku=?", (row["sku"],)).fetchone()
             return self._record(updated, self._aliases(conn, row["sku"]))
@@ -429,10 +440,12 @@ class Database:
             if row["version"] != expected_version:
                 raise ConflictError(f"Version conflict: expected {expected_version}, current {row['version']}")
             stamp = now()
-            conn.execute(
-                "UPDATE products SET status='deleted', deleted_at=?, updated_at=?, version=version+1 WHERE sku=?",
-                (stamp, stamp, row["sku"]),
+            cursor = conn.execute(
+                "UPDATE products SET status='deleted', deleted_at=?, updated_at=?, version=version+1 WHERE sku=? AND version=?",
+                (stamp, stamp, row["sku"], expected_version),
             )
+            if cursor.rowcount != 1:
+                raise ConflictError(f"Version conflict while deleting {row['sku']}")
             self._audit(conn, actor, "product.delete", "product", row["sku"], {"from_version": expected_version})
             updated = conn.execute("SELECT * FROM products WHERE sku=?", (row["sku"],)).fetchone()
             return self._record(updated, self._aliases(conn, row["sku"]))
@@ -442,6 +455,8 @@ class Database:
             row = conn.execute("SELECT * FROM products WHERE sku=?", (sku.upper(),)).fetchone()
             if not row:
                 raise NotFoundError(f"Product {sku} not found")
+            if row["status"] == "active":
+                return self._record(row, self._aliases(conn, row["sku"]))
             conn.execute(
                 "UPDATE products SET status='active', deleted_at=NULL, updated_at=?, version=version+1 WHERE sku=?",
                 (now(), row["sku"]),
@@ -455,6 +470,7 @@ class Database:
         if not items or len(items) > 100:
             raise ValidationError("batch must contain 1–100 items")
         with self.connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             rows = {row["sku"]: row for row in conn.execute("SELECT * FROM products").fetchall()}
             staged_slugs = {row["slug"] for row in rows.values()}
             prepared: list[dict[str, Any]] = []
@@ -528,18 +544,22 @@ class Database:
                     results.append({"index": item["index"], "op": op, "sku": product.SKU, "status": "created"})
                 elif op == "update":
                     product = item["product"]
-                    conn.execute(
-                        "UPDATE products SET data_json=?, version=version+1, updated_at=? WHERE sku=?",
-                        (product.model_dump_json(), now(), product.SKU),
+                    cursor = conn.execute(
+                        "UPDATE products SET data_json=?, version=version+1, updated_at=? WHERE sku=? AND version=?",
+                        (product.model_dump_json(), now(), product.SKU, item["expected"]),
                     )
+                    if cursor.rowcount != 1:
+                        raise ConflictError(f"Version conflict while updating {product.SKU}")
                     self._audit(conn, actor, "product.update", "product", product.SKU, {"from_version": item["expected"]})
                     results.append({"index": item["index"], "op": op, "sku": product.SKU, "status": "updated"})
                 elif op == "delete":
                     stamp = now()
-                    conn.execute(
-                        "UPDATE products SET status='deleted', deleted_at=?, updated_at=?, version=version+1 WHERE sku=?",
-                        (stamp, stamp, item["sku"]),
+                    cursor = conn.execute(
+                        "UPDATE products SET status='deleted', deleted_at=?, updated_at=?, version=version+1 WHERE sku=? AND version=?",
+                        (stamp, stamp, item["sku"], item["expected"]),
                     )
+                    if cursor.rowcount != 1:
+                        raise ConflictError(f"Version conflict while deleting {item['sku']}")
                     self._audit(conn, actor, "product.delete", "product", item["sku"], {"from_version": item["expected"]})
                     results.append({"index": item["index"], "op": op, "sku": item["sku"], "status": "deleted"})
                 else:
@@ -622,7 +642,12 @@ class Database:
     def idempotency_begin(self, actor: str, key: str, payload_hash: str) -> dict[str, Any] | None:
         if not key:
             return None
+        current = int(time.time())
         with self.connection() as conn:
+            conn.execute(
+                "DELETE FROM idempotency WHERE created_at < ? OR (state='in_progress' AND created_at < ?)",
+                (current - 86400, current - 900),
+            )
             try:
                 conn.execute(
                     "INSERT INTO idempotency (actor,key,payload_hash,state,created_at) VALUES (?,?,?,'in_progress',?)",

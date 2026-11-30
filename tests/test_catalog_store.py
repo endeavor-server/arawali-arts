@@ -127,6 +127,20 @@ def test_stale_version_and_duplicate_category_identity_are_rejected(tmp_path):
     assert created["no"] == 2
 
 
+def test_stale_idempotency_rows_are_pruned_and_retryable(tmp_path):
+    project = make_project(tmp_path)
+    db = catalog_store.Database(settings(project, tmp_path))
+    db.initialize()
+    db.seed_if_empty()
+    with db.connection() as conn:
+        conn.execute(
+            "INSERT INTO idempotency (actor,key,payload_hash,state,created_at) VALUES ('admin','retry-me','old','in_progress',?)",
+            (0,),
+        )
+    state = db.idempotency_begin("admin", "retry-me", "new")
+    assert state == {"state": "new"}
+
+
 def test_export_reconciles_sqlite_to_runtime_json_and_manifest(tmp_path):
     project = make_project(tmp_path)
     db = catalog_store.Database(settings(project, tmp_path))

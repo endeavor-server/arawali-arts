@@ -105,6 +105,17 @@ def test_publish_creates_versioned_release_and_atomic_current_symlink(tmp_path, 
     assert len(list((runtime / "releases").iterdir())) == 2
 
 
+def test_old_releases_are_pruned_but_current_is_kept(tmp_path, monkeypatch):
+    repo = make_repo(tmp_path)
+    runtime = tmp_path / "runtime"
+    monkeypatch.delenv("FAKE_BUILD_MODE", raising=False)
+    for _ in range(7):
+        assert catalog_publish.publish_site(runtime, repo, [product()], manifest(), timeout=10)["status"] == "success"
+    releases = [path for path in (runtime / "releases").iterdir() if path.is_dir()]
+    assert len(releases) <= 5
+    assert (runtime / "current").resolve() in [path.resolve() for path in releases]
+
+
 def test_failed_or_timed_out_build_preserves_current_release(tmp_path, monkeypatch):
     repo = make_repo(tmp_path)
     runtime = tmp_path / "runtime"
@@ -130,6 +141,40 @@ def test_failed_or_timed_out_build_preserves_current_release(tmp_path, monkeypat
     assert timed_out["status"] == "failed"
     assert (runtime / "current").resolve() == before
     assert len(list((runtime / "releases").iterdir())) == release_count
+
+
+def test_runtime_media_is_copied_into_the_release(tmp_path, monkeypatch):
+    repo = make_repo(tmp_path)
+    runtime = tmp_path / "runtime"
+    media = runtime / "media" / "uploads"
+    media.mkdir(parents=True)
+    (media / "pic.jpg").write_bytes(b"upload")
+    monkeypatch.delenv("FAKE_BUILD_MODE", raising=False)
+    result = catalog_publish.publish_site(runtime, repo, [product()], manifest(), timeout=10)
+    assert result["status"] == "success"
+    assert (runtime / "current" / "assets" / "uploads" / "pic.jpg").read_bytes() == b"upload"
+
+
+def test_snapshot_callables_run_after_lock_is_held(tmp_path, monkeypatch):
+    repo = make_repo(tmp_path)
+    runtime = tmp_path / "runtime"
+    called = {"products": False, "manifest": False}
+
+    def products():
+        called["products"] = catalog_publish.BUILD_LOCK.locked()
+        return [product()]
+
+    def manifest_value():
+        called["manifest"] = catalog_publish.BUILD_LOCK.locked()
+        return {
+            "products": {"AA-TT-001": {"slug": "test-board-aa-tt-001", "aliases": ["sku_001.html"]}},
+            "deleted": {},
+            "categories": [{"no": 1, "title": "Tabletop, Serveware & Culinary Woodcraft", "department": "kitchen", "division_id": "tabletop"}],
+        }
+
+    result = catalog_publish.publish_site(runtime, repo, products, manifest_value, timeout=10)
+    assert result["status"] == "success"
+    assert called == {"products": True, "manifest": True}
 
 
 def test_lock_contention_returns_retryable_result(tmp_path, monkeypatch):

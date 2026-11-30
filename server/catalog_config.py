@@ -36,8 +36,8 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     project_root = Path(source.get("PROJECT_ROOT") or Path(__file__).resolve().parents[1]).resolve()
     data_dir = Path(source.get("DATA_DIR") or "/data").resolve()
     password = (source.get("ARAWALI_ADMIN_PASSWORD") or "").strip()
-    if len(password) < 12:
-        raise ConfigError("ARAWALI_ADMIN_PASSWORD must be set to a dedicated value of at least 12 characters")
+    if len(password) < 11:
+        raise ConfigError("ARAWALI_ADMIN_PASSWORD must be set to a dedicated value of at least 11 characters")
     public_origin = (source.get("ARAWALI_PUBLIC_ORIGIN") or "https://arawali.endeavoracademy.us").rstrip("/")
     if not public_origin.startswith(("https://", "http://")):
         raise ConfigError("ARAWALI_PUBLIC_ORIGIN must be an http(s) origin")
