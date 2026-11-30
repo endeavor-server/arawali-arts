@@ -161,15 +161,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def expected_version(request: Request, body: dict[str, Any] | None = None) -> int:
         header = (request.headers.get("if-match") or "").strip().strip('"')
         raw = (body or {}).get("expected_version")
-        if header and raw is not None and int(header) != int(raw):
-            raise HTTPException(status_code=409, detail="If-Match and expected_version disagree")
-        value = header or raw
-        if value in (None, ""):
-            raise HTTPException(status_code=428, detail="expected_version or If-Match is required")
         try:
-            return int(value)
+            header_value = int(header) if header else None
+            raw_value = int(raw) if raw not in (None, "") else None
         except (TypeError, ValueError):
             raise HTTPException(status_code=422, detail="expected_version must be an integer")
+        if header_value is not None and raw_value is not None and header_value != raw_value:
+            raise HTTPException(status_code=409, detail="If-Match and expected_version disagree")
+        value = header_value if header_value is not None else raw_value
+        if value is None:
+            raise HTTPException(status_code=428, detail="expected_version or If-Match is required")
+        return value
 
     def expected_version_value(request: Request, value: int | None) -> int:
         if value is not None:
