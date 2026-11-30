@@ -22,7 +22,7 @@ services:
     command: python /app/lead_api.py
     environment:
       - DATA_DIR=/data
-      - ADMIN_TOKEN=${ARAWALI_ADMIN_TOKEN:-}
+      - ADMIN_TOKEN=${ARAWALI_ADMIN_TOKEN:-change-me}
     volumes:
       - ./server:/app:ro
       - ./leads:/data
