@@ -66,6 +66,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.initialize()
         db.seed_if_empty()
         db.export_to(settings.runtime_root / "website")
+        if not (settings.runtime_root / "current").exists() and (settings.project_root / "tools" / "build.js").is_file():
+            result = app.state.publisher(
+                settings.runtime_root,
+                settings.project_root,
+                db.export_products(),
+                db.manifest(),
+                timeout=settings.build_timeout,
+                lock_timeout=settings.lock_timeout,
+            )
+            db.record_build(
+                str(result.get("status", "failed")),
+                "startup",
+                "system",
+                str(result.get("output") or result.get("error") or ""),
+                int(result.get("duration_ms") or 0),
+            )
         yield
 
     app = FastAPI(
