@@ -57,6 +57,16 @@ def test_upload_rejects_corrupt_oversized_and_traversal_inputs(tmp_path):
         )
         assert corrupt.status_code == 422
 
+        gif_buffer = io.BytesIO()
+        Image.new("RGB", (20, 20), (1, 2, 3)).save(gif_buffer, format="GIF")
+        gif = client.post(
+            "/api/admin/uploads",
+            data={"sku": "AA-TT-001"},
+            files={"file": ("bad.gif", gif_buffer.getvalue(), "image/gif")},
+            headers=headers(token),
+        )
+        assert gif.status_code == 422
+
         traversal = client.post(
             "/api/admin/uploads",
             data={"sku": "../../evil"},

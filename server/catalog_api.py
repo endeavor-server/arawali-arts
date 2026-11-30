@@ -188,11 +188,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=413, detail="image must be 5 MB or smaller")
         try:
             probe = Image.open(io.BytesIO(data))
+            if probe.format not in {"JPEG", "PNG", "WEBP"}:
+                raise ValueError("unsupported image format")
             probe.verify()
             image = Image.open(io.BytesIO(data))
             image = ImageOps.exif_transpose(image).convert("RGB")
         except Exception:
-            raise HTTPException(status_code=422, detail="file is not a valid image")
+            raise HTTPException(status_code=422, detail="file must be a valid JPEG, PNG, or WebP image")
         width, height = image.size
         if width < 10 or height < 10 or width * height > 20_000_000 or max(width, height) > 6000:
             raise HTTPException(status_code=422, detail="image dimensions are not allowed")
