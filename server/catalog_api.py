@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from .catalog_config import Settings, load_settings
@@ -161,6 +164,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = JSONResponse(status_code=status_code, content={"ok": True, "product": record, "build": build})
         response.headers["ETag"] = f'"{record["version"]}"'
         return response
+
+    def save_image(data: bytes, sku: str, actor: str) -> dict[str, Any]:
+        if not re.match(r"^[A-Z0-9][A-Z0-9-]{2,31}$", sku.upper()):
+            raise HTTPException(status_code=422, detail="invalid SKU for image upload")
+        if len(data) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="image must be 5 MB or smaller")
+        try:
+            probe = Image.open(io.BytesIO(data))
+            probe.verify()
+            image = Image.open(io.BytesIO(data))
+            image = ImageOps.exif_transpose(image).convert("RGB")
+        except Exception:
+            raise HTTPException(status_code=422, detail="file is not a valid image")
+        width, height = image.size
+        if width < 10 or height < 10 or width * height > 20_000_000 or max(width, height) > 6000:
+            raise HTTPException(status_code=422, detail="image dimensions are not allowed")
+        if max(width, height) > 1600:
+            image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            width, height = image.size
+        stem = f"{sku.lower().replace('-', '_')}-{hashlib.sha256(data).hexdigest()[:10]}"
+        uploads = settings.data_dir / "media" / "uploads"
+        webps = settings.data_dir / "media" / "webp" / "uploads"
+        uploads.mkdir(parents=True, exist_ok=True)
+        webps.mkdir(parents=True, exist_ok=True)
+        jpeg = uploads / f"{stem}.jpg"
+        image.save(jpeg, format="JPEG", quality=88, optimize=True, progressive=True)
+        derivatives = []
+        image.save(webps / f"{stem}.webp", format="WEBP", quality=84, method=6)
+        derivatives.append(f"{stem}.webp")
+        for target in (480, 960, 1024):
+            if width >= target:
+                resized = image.copy()
+                resized.thumbnail((target, target * 4), Image.Resampling.LANCZOS)
+                name = f"{stem}-{target}.webp"
+                resized.save(webps / name, format="WEBP", quality=82, method=6)
+                derivatives.append(name)
+        security.audit(actor, "upload.create", "image", stem, {"sku": sku.upper(), "width": width, "height": height})
+        return {
+            "image_path": f"../assets/uploads/{stem}.jpg",
+            "webp_path": f"../assets/webp/uploads/{stem}.webp",
+            "width": width,
+            "height": height,
+            "derivatives": derivatives,
+        }
 
     @app.get("/api/v1/health", operation_id="catalog_health")
     def health():
@@ -543,6 +590,26 @@ Docs: GET /openapi.json and GET /docs.
     @app.get("/api/v1/export", operation_id="catalog_export")
     def catalog_export(_: dict[str, Any] = Depends(require_scope("products:read"))):
         return {"ok": True, "products": db.export_products(), "manifest": db.manifest()}
+
+    @app.post("/api/admin/uploads", operation_id="admin_upload")
+    async def admin_upload(
+        request: Request,
+        sku: str = Form(...),
+        file: UploadFile = File(...),
+        session: dict[str, Any] = Depends(admin_mutation),
+    ):
+        data = await file.read(5 * 1024 * 1024 + 1)
+        return {"ok": True, **save_image(data, sku, "admin")}
+
+    @app.post("/api/v1/uploads", operation_id="agent_upload")
+    async def agent_upload(
+        request: Request,
+        sku: str = Form(...),
+        file: UploadFile = File(...),
+        key: dict[str, Any] = Depends(require_scope("products:write")),
+    ):
+        data = await file.read(5 * 1024 * 1024 + 1)
+        return {"ok": True, **save_image(data, sku, f"key:{key['id']}")}
 
     @app.get("/api/v1/whoami", operation_id="catalog_whoami")
     def whoami(key: dict[str, Any] = Depends(require_scope("products:read"))):

@@ -47,6 +47,13 @@ def _seed_release(runtime_root: Path, repo_root: Path, release: Path) -> None:
         _copy_uploads(current, release)
     else:
         shutil.copytree(repo_root / "website", release / "website", dirs_exist_ok=True)
+    for name in ("uploads",):
+        source = runtime_root / "media" / name
+        if source.is_dir():
+            shutil.copytree(source, release / "assets" / name, dirs_exist_ok=True)
+    webp_media = runtime_root / "media" / "webp" / "uploads"
+    if webp_media.is_dir():
+        shutil.copytree(webp_media, release / "assets" / "webp" / "uploads", dirs_exist_ok=True)
     (release / "assets" / "uploads").mkdir(parents=True, exist_ok=True)
     (release / "assets" / "webp" / "uploads").mkdir(parents=True, exist_ok=True)
 
@@ -54,6 +61,7 @@ def _seed_release(runtime_root: Path, repo_root: Path, release: Path) -> None:
 def _build_asset_view(repo_root: Path, release: Path, view: Path) -> None:
     """Expose repository assets plus this release's uploads without copying media."""
     view.mkdir(parents=True, exist_ok=True)
+    (view / "webp").mkdir(exist_ok=True)
     repo_assets = repo_root / "assets"
     if repo_assets.is_dir():
         for entry in repo_assets.iterdir():
