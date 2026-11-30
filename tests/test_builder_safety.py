@@ -40,7 +40,8 @@ def make_project(tmp_path: Path, rows, manifest=None):
     (project / "website" / "products_500.json").write_text(json.dumps(rows), encoding="utf-8")
     (project / "website" / "collections.html").write_text(
         '<!doctype html><html><body><div class="lux-collection-grid" id="curatedCollectionsGrid"></div>\n'
-        '<!-- VIEW 2: COMPLETE 500-SKU MASTER CATALOG DIRECTORY -->\n</body></html>',
+        '<!-- VIEW 2: COMPLETE 500-SKU MASTER CATALOG DIRECTORY -->\n'
+        '<script src="products-data.js?v=old"></script><script src="app.js?v=old"></script></body></html>',
         encoding="utf-8",
     )
     if manifest is not None:
@@ -121,6 +122,9 @@ def test_builder_uses_runtime_root_and_neutralizes_hostile_output(tmp_path):
     assert "1 SKUs" in collections
     assert "Tabletop &amp; &lt;b&gt;Decor&lt;/b&gt;" in collections
     assert "Tabletop & <b>Decor</b>" not in collections
+    assert "v=old" not in collections
+    assert "products-data.js?v=" in collections
+    assert "app.js?v=" in collections
 
     robots = (project / "website" / "robots.txt").read_text(encoding="utf-8")
     assert "Disallow: /admin/" in robots

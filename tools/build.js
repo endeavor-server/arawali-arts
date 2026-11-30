@@ -12,6 +12,7 @@
  *
  * Run: node tools/build.js
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -112,6 +113,11 @@ const cssUrl = (value) =>
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .replace(/[\r\n]/g, '');
+
+const fileHash = (file) => {
+  if (!fs.existsSync(file)) return '';
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
+};
 
 const raw = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const manifest = fs.existsSync(MANIFEST_PATH)
@@ -267,6 +273,27 @@ fs.writeFileSync(
   path.join(WEB, 'data', 'arawali-meta.js'),
   `/** GENERATED — do not edit. Run: node tools/build.js */\nwindow.ARAWALI_META = ${safeJson(meta)};\n`
 );
+
+// Cache-bust runtime assets without relying on a CDN purge.
+const dataVersion = fileHash(path.join(WEB, 'products-data.js'));
+const appVersion = fileHash(path.join(WEB, 'app.js'));
+const cssVersion = fileHash(path.join(WEB, 'style.css'));
+function versionHtml(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      versionHtml(file);
+      continue;
+    }
+    if (!entry.name.endsWith('.html')) continue;
+    let html = fs.readFileSync(file, 'utf8');
+    const next = html
+      .replace(/products-data\.js\?v=[^"']+/g, `products-data.js?v=${dataVersion}`)
+      .replace(/app\.js\?v=[^"']+/g, `app.js?v=${appVersion}`)
+      .replace(/style\.css\?v=[^"']+/g, `style.css?v=${cssVersion}`);
+    if (next !== html) fs.writeFileSync(file, next, 'utf8');
+  }
+}
 
 // ---- 3. product pages ----
 const P_DIR = path.join(WEB, 'p');
@@ -712,6 +739,7 @@ function regenerateDepartmentPages() {
 regenerateCollections();
 regenerateCatalogDivisions();
 regenerateDepartmentPages();
+versionHtml(WEB);
 
 // ---- 4. sitemap ----
 const today = new Date().toISOString().slice(0, 10);
