@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -449,6 +450,107 @@ class Database:
             updated = conn.execute("SELECT * FROM products WHERE sku=?", (row["sku"],)).fetchone()
             return self._record(updated, self._aliases(conn, row["sku"]))
 
+    def apply_batch(self, items: list[dict[str, Any]], actor: str = "admin", dry_run: bool = False) -> list[dict[str, Any]]:
+        """Validate every operation first, then apply all of them in one transaction."""
+        if not items or len(items) > 100:
+            raise ValidationError("batch must contain 1–100 items")
+        with self.connection() as conn:
+            rows = {row["sku"]: row for row in conn.execute("SELECT * FROM products").fetchall()}
+            staged_slugs = {row["slug"] for row in rows.values()}
+            prepared: list[dict[str, Any]] = []
+            for index, item in enumerate(items):
+                op = str(item.get("op") or "").lower()
+                data = item.get("data") if isinstance(item.get("data"), dict) else None
+                sku = str((data or {}).get("SKU") or item.get("sku") or "").upper()
+                if not sku:
+                    raise ValidationError(f"item {index} is missing SKU")
+                row = rows.get(sku)
+                if op == "create":
+                    if row:
+                        raise ConflictError(f"item {index}: SKU {sku} already exists")
+                    product = Product.model_validate(data or {})
+                    self._category(conn, product.Category, product.Department)
+                    base = f"{slugify(product.Product_Name)}-{product.SKU.lower()}"
+                    slug = base
+                    counter = 2
+                    while slug in staged_slugs:
+                        slug = f"{base}-{counter}"
+                        counter += 1
+                    staged_slugs.add(slug)
+                    prepared.append({"op": op, "product": product, "slug": slug, "index": index})
+                    rows[sku] = {"sku": sku, "slug": slug, "data_json": product.model_dump_json(), "status": "active", "version": 1}
+                elif op == "update":
+                    if not row:
+                        raise NotFoundError(f"item {index}: SKU {sku} not found")
+                    expected = int(item.get("expected_version") or 0)
+                    if expected != row["version"]:
+                        raise ConflictError(f"item {index}: version conflict for {sku}")
+                    merged = {**json.loads(row["data_json"]), **(data or {}), "SKU": sku}
+                    product = Product.model_validate(merged)
+                    self._category(conn, product.Category, product.Department)
+                    prepared.append({"op": op, "product": product, "index": index, "expected": expected})
+                    rows[sku] = {**row, "data_json": product.model_dump_json(), "version": expected + 1}
+                elif op == "delete":
+                    if not row:
+                        raise NotFoundError(f"item {index}: SKU {sku} not found")
+                    expected = int(item.get("expected_version") or 0)
+                    if expected != row["version"]:
+                        raise ConflictError(f"item {index}: version conflict for {sku}")
+                    prepared.append({"op": op, "index": index, "expected": expected, "sku": sku})
+                    rows[sku] = {**row, "status": "deleted", "version": expected + 1}
+                elif op == "restore":
+                    if not row:
+                        raise NotFoundError(f"item {index}: SKU {sku} not found")
+                    prepared.append({"op": op, "index": index, "sku": sku})
+                    rows[sku] = {**row, "status": "active", "version": row["version"] + 1}
+                else:
+                    raise ValidationError(f"item {index}: unsupported op {op!r}")
+
+            if dry_run:
+                return [{"index": item["index"], "op": item["op"], "sku": (item.get("product").SKU if item.get("product") else item.get("sku")), "status": "valid"} for item in prepared]
+
+            results = []
+            for item in prepared:
+                op = item["op"]
+                if op == "create":
+                    product = item["product"]
+                    stamp = now()
+                    conn.execute(
+                        "INSERT INTO products (sku,slug,data_json,status,version,created_at,updated_at) VALUES (?,?,?,?,1,?,?)",
+                        (product.SKU, item["slug"], product.model_dump_json(), "active", stamp, stamp),
+                    )
+                    sku_slug = product.SKU.lower()
+                    self._insert_aliases(conn, product.SKU, [
+                        (f"{sku_slug}.html", "legacy"),
+                        (f"sku_{sku_slug.replace('-', '_')}.html", "legacy"),
+                    ])
+                    self._audit(conn, actor, "product.create", "product", product.SKU, {"slug": item["slug"]})
+                    results.append({"index": item["index"], "op": op, "sku": product.SKU, "status": "created"})
+                elif op == "update":
+                    product = item["product"]
+                    conn.execute(
+                        "UPDATE products SET data_json=?, version=version+1, updated_at=? WHERE sku=?",
+                        (product.model_dump_json(), now(), product.SKU),
+                    )
+                    self._audit(conn, actor, "product.update", "product", product.SKU, {"from_version": item["expected"]})
+                    results.append({"index": item["index"], "op": op, "sku": product.SKU, "status": "updated"})
+                elif op == "delete":
+                    stamp = now()
+                    conn.execute(
+                        "UPDATE products SET status='deleted', deleted_at=?, updated_at=?, version=version+1 WHERE sku=?",
+                        (stamp, stamp, item["sku"]),
+                    )
+                    self._audit(conn, actor, "product.delete", "product", item["sku"], {"from_version": item["expected"]})
+                    results.append({"index": item["index"], "op": op, "sku": item["sku"], "status": "deleted"})
+                else:
+                    conn.execute(
+                        "UPDATE products SET status='active', deleted_at=NULL, updated_at=?, version=version+1 WHERE sku=?",
+                        (now(), item["sku"]),
+                    )
+                    self._audit(conn, actor, "product.restore", "product", item["sku"], {})
+                    results.append({"index": item["index"], "op": op, "sku": item["sku"], "status": "restored"})
+            return results
+
     def list_products(
         self,
         *,
@@ -516,6 +618,39 @@ class Database:
             "INSERT INTO audit_log (at,actor,action,entity,entity_id,detail_json,request_id) VALUES (?,?,?,?,?,?,?)",
             (now(), actor, action, entity, entity_id, json.dumps(detail, ensure_ascii=False), uuid.uuid4().hex[:12]),
         )
+
+    def idempotency_begin(self, actor: str, key: str, payload_hash: str) -> dict[str, Any] | None:
+        if not key:
+            return None
+        with self.connection() as conn:
+            try:
+                conn.execute(
+                    "INSERT INTO idempotency (actor,key,payload_hash,state,created_at) VALUES (?,?,?,'in_progress',?)",
+                    (actor, key, payload_hash, int(time.time())),
+                )
+                return {"state": "new"}
+            except sqlite3.IntegrityError:
+                row = conn.execute("SELECT * FROM idempotency WHERE actor=? AND key=?", (actor, key)).fetchone()
+                if not row or row["payload_hash"] != payload_hash:
+                    raise ConflictError("idempotency key was reused with a different payload")
+                if row["state"] == "in_progress":
+                    raise ConflictError("idempotency key is already in progress")
+                return {"state": "replay", "status": row["status"], "response": json.loads(row["response_json"])}
+
+    def idempotency_complete(self, actor: str, key: str, status: int, response: dict[str, Any]) -> None:
+        if not key:
+            return
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE idempotency SET state='complete', status=?, response_json=? WHERE actor=? AND key=?",
+                (status, json.dumps(response, ensure_ascii=False), actor, key),
+            )
+
+    def idempotency_abort(self, actor: str, key: str) -> None:
+        if not key:
+            return
+        with self.connection() as conn:
+            conn.execute("DELETE FROM idempotency WHERE actor=? AND key=? AND state='in_progress'", (actor, key))
 
     def record_build(self, status: str, trigger: str, actor: str, output: str, duration_ms: int) -> None:
         with self.connection() as conn:
