@@ -15,9 +15,15 @@
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = process.env.ARAWALI_BUILD_ROOT
+  ? path.resolve(process.env.ARAWALI_BUILD_ROOT)
+  : path.resolve(__dirname, '..');
+const ASSET_ROOT = process.env.ARAWALI_ASSET_ROOT
+  ? path.resolve(process.env.ARAWALI_ASSET_ROOT)
+  : path.join(ROOT, 'assets');
 const WEB = path.join(ROOT, 'website');
 const SRC = path.join(WEB, 'products_500.json');
+const MANIFEST_PATH = path.join(WEB, 'catalog_manifest.json');
 
 const DEPT_LABEL = {
   furniture: 'Solid Wood Furniture & Case Goods',
@@ -27,6 +33,32 @@ const DEPT_LABEL = {
 };
 
 const DEPT_ORDER = ['furniture', 'kitchen', 'decor', 'lifestyle'];
+
+const PRESENTATION_DIVISIONS = [
+  { id: 'living-dining', name: 'Living & Dining Furniture', icon: '🪑', cats: [3, 5, 14, 33, 47] },
+  { id: 'case-goods', name: 'Case Goods & Storage', icon: '🗄️', cats: [4, 7, 13, 25, 28, 31, 44] },
+  { id: 'kitchen-tabletop', name: 'Kitchen, Tabletop & Entertaining', icon: '🍷', cats: [1, 9, 15, 22, 24, 37, 40] },
+  { id: 'architectural-decor', name: 'Architectural Wall Decor & Mirrors', icon: '🏮', cats: [2, 16, 38, 39, 45, 48] },
+  { id: 'lighting-hearth', name: 'Lighting & Fireplace Hearthcraft', icon: '🕯️', cats: [6, 12, 26, 35, 41] },
+  { id: 'outdoor-living', name: 'Garden, Patio & Outdoor Living', icon: '🌿', cats: [10, 30, 34, 43, 50, 23] },
+  { id: 'office-vanity', name: 'Home Office, Keepsakes & Vanity', icon: '💼', cats: [8, 11, 29, 32, 36, 42] },
+  { id: 'kids-heritage', name: 'Kids, Pets, Leisure & Heritage', icon: '🧸', cats: [17, 18, 19, 20, 21, 27, 46, 49] }
+];
+const CAT_TO_DIVISION = {};
+PRESENTATION_DIVISIONS.forEach((division) => division.cats.forEach((no) => (CAT_TO_DIVISION[no] = division)));
+const CATALOG_DIVISION_IDS = {
+  'living-dining': 'living-dining',
+  'case-goods': 'case-goods',
+  'kitchen-tabletop': 'tabletop',
+  'architectural-decor': 'wall-decor',
+  'lighting-hearth': 'lighting-hearth',
+  'outdoor-living': 'garden-outdoor',
+  'office-vanity': 'office-vanity',
+  'kids-heritage': 'kids-leisure'
+};
+const CATALOG_TO_COLLECTION = Object.fromEntries(
+  Object.entries(CATALOG_DIVISION_IDS).map(([collectionId, catalogId]) => [catalogId, collectionId])
+);
 
 // Indicative HS headings by division. Labelled "indicative" on the page; a broker confirms.
 const HS_BY_DEPT = {
@@ -61,7 +93,42 @@ const esc = (s) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+const safeJson = (value) =>
+  JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
+const csvSafe = (value) => {
+  let text = String(value == null ? '' : value);
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+const cssUrl = (value) =>
+  String(value == null ? '' : value)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/[\r\n]/g, '');
+
 const raw = JSON.parse(fs.readFileSync(SRC, 'utf8'));
+const manifest = fs.existsSync(MANIFEST_PATH)
+  ? JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'))
+  : { products: {}, deleted: {}, categories: [] };
+const productManifest = manifest.products || {};
+const deletedManifest = manifest.deleted || {};
+const categoryManifest = Array.isArray(manifest.categories) ? manifest.categories : [];
+const REQUIRED_FIELDS = [
+  'SKU', 'Product_Name', 'Category', 'Material_Construction', 'Style_Trend',
+  'Dimensions', 'CBM', 'FOB_Mundra_USD', 'Western_Retail_USD', 'Target_Buyers',
+  'Image', 'Department', 'MOQ', 'LeadTime', 'Description'
+];
+for (const row of raw) {
+  const missing = REQUIRED_FIELDS.filter((field) => !Object.prototype.hasOwnProperty.call(row, field));
+  if (missing.length) throw new Error(`Product ${row.SKU || '(unknown)'} is missing fields: ${missing.join(', ')}`);
+}
 
 // ---- legacy deep-link slugs used by the mega-menu -> canonical category number ----
 const LEGACY_SLUGS = {
@@ -87,12 +154,20 @@ const products = raw.map((p) => {
   const catMatch = String(p.Category).match(/^Cat\s*(\d+):\s*(.+)$/);
   const catNo = catMatch ? Number(catMatch[1]) : 0;
   const catTitle = catMatch ? catMatch[2].trim() : String(p.Category);
+  if (!catNo) throw new Error(`Product ${p.SKU} has an invalid Category: ${p.Category}`);
+  const registered = categoryManifest.find((c) => Number(c.no) === catNo);
+  if (registered && (registered.title !== catTitle || registered.department !== p.Department)) {
+    throw new Error(`Category ${catNo} conflicts with catalog_manifest.json for ${p.SKU}`);
+  }
   const fob = money(p.FOB_Mundra_USD);
   const retail = money(p.Western_Retail_USD);
+  const stableSlug = productManifest[p.SKU] && productManifest[p.SKU].slug
+    ? productManifest[p.SKU].slug
+    : `${slugify(p.Product_Name)}-${p.SKU.toLowerCase()}`;
 
   return Object.assign({}, p, {
     SKU: p.SKU.trim(),
-    Slug: `${slugify(p.Product_Name)}-${p.SKU.toLowerCase()}`,
+    Slug: stableSlug,
     Dept: p.Department,
     DeptLabel: DEPT_LABEL[p.Department] || p.Department,
     CatNo: catNo,
@@ -106,9 +181,17 @@ const products = raw.map((p) => {
     MoqNum: parseInt(String(p.MOQ), 10) || 50,
     AmazonReady: /amazon/i.test(p.Target_Buyers || ''),
     HSIndicative: HS_BY_DEPT[p.Department] || '9403.60',
-    Page: `p/${slugify(p.Product_Name)}-${p.SKU.toLowerCase()}.html`
+    Page: `p/${stableSlug}.html`
   });
 });
+
+const seenCategoryIdentities = new Map();
+for (const p of products) {
+  const identity = `${p.CatNo}|${p.CatTitle}|${p.Dept}`;
+  const previous = seenCategoryIdentities.get(p.CatNo);
+  if (previous && previous !== identity) throw new Error(`Category ${p.CatNo} has conflicting product metadata`);
+  seenCategoryIdentities.set(p.CatNo, identity);
+}
 
 // ---- duplicate image detection (reported, fixed separately) ----
 const byImage = {};
@@ -124,10 +207,41 @@ DEPT_ORDER.forEach((d) => (byDept[d] = products.filter((p) => p.Dept === d).leng
 
 const catMap = {};
 products.forEach((p) => {
-  catMap[p.CatNo] = catMap[p.CatNo] || { no: p.CatNo, title: p.CatTitle, slug: p.CatSlug, dept: p.Dept, count: 0 };
+  const registered = categoryManifest.find((c) => Number(c.no) === p.CatNo);
+  catMap[p.CatNo] = catMap[p.CatNo] || {
+    no: p.CatNo,
+    title: p.CatTitle,
+    slug: p.CatSlug,
+    dept: p.Dept,
+    divisionId: registered && registered.division_id
+      ? registered.division_id
+      : CATALOG_DIVISION_IDS[(CAT_TO_DIVISION[p.CatNo] || {}).id] || null,
+    count: 0
+  };
   catMap[p.CatNo].count += 1;
 });
 const categories = Object.values(catMap).sort((a, b) => a.no - b.no);
+const divisionMeta = PRESENTATION_DIVISIONS.map((division) => ({
+  id: CATALOG_DIVISION_IDS[division.id] || division.id,
+  collectionId: division.id,
+  name: division.name,
+  icon: division.icon,
+  targetUrl: `${CATALOG_DIVISION_IDS[division.id] || division.id}.html`,
+  skuCount: products.filter((p) => {
+    const cat = categories.find((c) => c.no === p.CatNo);
+    return cat && cat.divisionId === CATALOG_DIVISION_IDS[division.id];
+  }).length,
+  categories: categories
+    .filter((cat) => cat.divisionId === CATALOG_DIVISION_IDS[division.id])
+    .map((cat) => ({
+      no: cat.no,
+      name: cat.title,
+      title: cat.title,
+      slug: cat.slug,
+      count: cat.count,
+      url: `${CATALOG_DIVISION_IDS[division.id] || division.id}.html?cat=cat-${String(cat.no).padStart(2, '0')}`
+    }))
+}));
 
 const meta = {
   generated: new Date().toISOString().slice(0, 10),
@@ -138,19 +252,20 @@ const meta = {
   deptOrder: DEPT_ORDER,
   amazonReady: products.filter((p) => p.AmazonReady).length,
   categories,
+  divisions: divisionMeta,
   legacySlugs: LEGACY_SLUGS,
   imageAudit: { uniqueImages: Object.keys(byImage).length, sharedGroups: sharedImages.length, sharedSkuCount }
 };
 
 // ---- 1. products-data.js ----
-const dataJs = `/**\n * Arawali Arts Master ${products.length}-SKU Product Catalog Dataset\n * GENERATED FILE — edit website/products_500.json and run: node tools/build.js\n * Generated ${meta.generated}\n */\nwindow.ALL_PRODUCTS_500 = ${JSON.stringify(products, null, 2)};\n`;
+const dataJs = `/**\n * Arawali Arts Master ${products.length}-SKU Product Catalog Dataset\n * GENERATED FILE — edit the runtime catalog and run: node tools/build.js\n * Generated ${meta.generated}\n */\nwindow.ALL_PRODUCTS_500 = ${safeJson(products)};\nwindow.ARAWALI_CATALOG_META = ${safeJson({ categories, divisions: divisionMeta })};\n`;
 fs.writeFileSync(path.join(WEB, 'products-data.js'), dataJs);
 
 // ---- 2. arawali-meta.js ----
 fs.mkdirSync(path.join(WEB, 'data'), { recursive: true });
 fs.writeFileSync(
   path.join(WEB, 'data', 'arawali-meta.js'),
-  `/** GENERATED — do not edit. Run: node tools/build.js */\nwindow.ARAWALI_META = ${JSON.stringify(meta, null, 2)};\n`
+  `/** GENERATED — do not edit. Run: node tools/build.js */\nwindow.ARAWALI_META = ${safeJson(meta)};\n`
 );
 
 // ---- 3. product pages ----
@@ -255,7 +370,7 @@ function productPage(p, related) {
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="product.css">
-<script type="application/ld+json">${JSON.stringify(jsonld)}</script>
+<script type="application/ld+json">${safeJson(jsonld)}</script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -270,7 +385,7 @@ function productPage(p, related) {
 <main><div class="wrap">
   <div class="crumbs"><a href="../index.html">Home</a> / <a href="../collections.html?dept=${p.Dept}">${esc(DEPT_LABEL[p.Dept])}</a> / <span>${esc(p.CatTitle)}</span></div>
   <div class="grid">
-    <figure><img src="${webp && hasWebp ? webp : img}" alt="${esc(p.Product_Name)} — handcrafted in Jodhpur" width="1024" height="559" ${hasWebp ? `onerror="this.src='${img}'"` : ''}></figure>
+    <figure><img src="${esc(webp && hasWebp ? webp : img)}" alt="${esc(p.Product_Name)} — handcrafted in Jodhpur" width="1024" height="559" ${hasWebp ? `onerror="this.onerror=null;this.src=${esc(safeJson(img))}"` : ''}></figure>
     <div>
       <div class="sku">${p.SKU} · Cat ${String(p.CatNo).padStart(2, '0')}</div>
       <h1>${esc(p.Product_Name)}</h1>
@@ -304,7 +419,7 @@ function productPage(p, related) {
 <footer><div class="wrap">Arawali Arts · Jodhpur, Rajasthan, India · export@arawaliarts.com · <a href="../trade.html">Wholesale terms</a></div></footer>
 <script>
 document.getElementById('addBtn').addEventListener('click',function(){
-  var sku=${JSON.stringify(p.SKU)}, title=${JSON.stringify(p.Product_Name)}, cbm=${p.CbmNum}, moq=${p.MoqNum}, fob=${JSON.stringify(p.FOB_Mundra_USD)};
+  var sku=${safeJson(p.SKU)}, title=${safeJson(p.Product_Name)}, cbm=${p.CbmNum}, moq=${p.MoqNum}, fob=${safeJson(p.FOB_Mundra_USD)};
   var key='arawali_rfq_cart_v2', cart={};
   try{cart=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
   var q=(cart[sku]&&cart[sku].qty||0)+moq;
@@ -319,6 +434,39 @@ document.getElementById('addBtn').addEventListener('click',function(){
 </html>\n`;
 }
 
+function safeAlias(alias) {
+  const name = String(alias || '');
+  if (!/^[a-z0-9][a-z0-9._-]*\.html$/.test(name) || name.includes('..')) {
+    throw new Error(`Unsafe product alias: ${alias}`);
+  }
+  return name;
+}
+
+function redirectHtml(target, label, canonical) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="refresh" content="0; url=${esc(target)}">
+<link rel="canonical" href="${esc(canonical)}">
+<title>Redirecting to ${esc(label)}...</title>
+<script>window.location.replace(${safeJson(target)});</script>
+</head>
+<body style="background:#14100E;color:#DFC078;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+<p>Redirecting to <a href="${esc(target)}" style="color:#DFC078;text-decoration:underline;">${esc(label)}</a>...</p>
+</body>
+</html>\n`;
+}
+
+const aliasOwners = new Map();
+function claimAlias(alias, sku) {
+  const name = safeAlias(alias);
+  const owner = aliasOwners.get(name);
+  if (owner && owner !== sku) throw new Error(`Alias ${name} is assigned to both ${owner} and ${sku}`);
+  aliasOwners.set(name, sku);
+  return name;
+}
+
 for (let i = 0; i < products.length; i++) {
   const p = products[i];
   const idx = i + 1;
@@ -328,28 +476,31 @@ for (let i = 0; i < products.length; i++) {
 
   const skuSlug = p.SKU.trim().toLowerCase();
   const skuUnderscore = 'sku_' + skuSlug.replace(/-/g, '_');
-  const aliasHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="refresh" content="0; url=${canonicalName}">
-<link rel="canonical" href="https://arawali.endeavoracademy.us/website/p/${canonicalName}">
-<title>Redirecting to ${esc(p.Product_Name)}...</title>
-<script>window.location.replace("${canonicalName}");</script>
-</head>
-<body style="background:#14100E;color:#DFC078;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
-<p>Redirecting to <a href="${canonicalName}" style="color:#DFC078;text-decoration:underline;">${esc(p.Product_Name)} (${esc(p.SKU)})</a>...</p>
-</body>
-</html>\n`;
+  const stored = productManifest[p.SKU];
+  const aliases = new Set([`${skuSlug}.html`, `${skuUnderscore}.html`]);
+  if (stored && Array.isArray(stored.aliases)) stored.aliases.forEach((alias) => aliases.add(alias));
+  if (!stored) aliases.add(`sku_${String(idx).padStart(3, '0')}.html`);
 
-  const aliases = new Set([
-    `sku_${String(idx).padStart(3, '0')}.html`,
-    `${skuSlug}.html`,
-    `${skuUnderscore}.html`
-  ]);
   for (const alias of aliases) {
-    if (alias !== canonicalName) {
-      fs.writeFileSync(path.join(P_DIR, alias), aliasHtml, 'utf8');
+    const name = claimAlias(alias, p.SKU);
+    if (name !== canonicalName) {
+      fs.writeFileSync(path.join(P_DIR, name), redirectHtml(canonicalName, `${p.Product_Name} (${p.SKU})`, `https://arawali.endeavoracademy.us/website/p/${canonicalName}`), 'utf8');
+    }
+  }
+}
+
+for (const [sku, deleted] of Object.entries(deletedManifest)) {
+  const target = `../collections.html?removed=${encodeURIComponent(sku)}`;
+  const label = `${sku} is no longer listed`;
+  const canonical = `https://arawali.endeavoracademy.us/website/p/${deleted.slug}.html`;
+  if (deleted.slug) {
+    const name = claimAlias(deleted.slug + '.html', sku);
+    fs.writeFileSync(path.join(P_DIR, name), redirectHtml(target, label, canonical), 'utf8');
+  }
+  if (Array.isArray(deleted.aliases)) {
+    for (const alias of deleted.aliases) {
+      const name = claimAlias(alias, sku);
+      fs.writeFileSync(path.join(P_DIR, name), redirectHtml(target, label, canonical), 'utf8');
     }
   }
 }
@@ -415,7 +566,7 @@ function categoryPage(cat, items) {
 @media(max-width:980px){.cards{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}}
 </style>
-<script type="application/ld+json">${JSON.stringify(ld)}</script>
+<script type="application/ld+json">${safeJson(ld)}</script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -443,7 +594,7 @@ function categoryPage(cat, items) {
     ${items
       .map(
         (p) => `<a class="card" href="../${p.Page}">
-      <img src="${webpOf('../../' + p.Image.replace(/^\.\.\//, ''))}" alt="${esc(p.Product_Name)}" loading="lazy" onerror="this.src='${'../../' + p.Image.replace(/^\.\.\//, '')}'">
+      <img src="${esc(webpOf('../../' + p.Image.replace(/^\.\.\//, '')))}" alt="${esc(p.Product_Name)}" loading="lazy" onerror="this.onerror=null;this.src=${esc(safeJson('../../' + p.Image.replace(/^\.\.\//, '')))}">
       <div class="card-body"><strong>${esc(p.Product_Name)}</strong><small>${p.SKU} · ${p.CBM} CBM · MOQ ${esc(p.MOQ)}</small><span class="price">${esc(p.FOB_Mundra_USD)}</span></div>
     </a>`
       )
@@ -465,16 +616,102 @@ for (const cat of categories) {
 // ---- 3c. downloadable price list (CSV for buyers, not the web) ----
 const DL_DIR = path.join(WEB, 'downloads');
 fs.mkdirSync(DL_DIR, { recursive: true });
-const csvEsc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-const csvHead = ['SKU', 'Product', 'Category', 'Division', 'Material', 'Dimensions', 'CBM_per_unit', 'MOQ_pcs', 'FOB_Mundra_USD', 'Western_retail_USD', 'Lead_time', 'Indicative_HS'];
+const csvEsc = csvSafe;
+const csvHead = ['SKU', 'Product', 'Category', 'Division', 'Material', 'Dimensions', 'CBM_per_unit', 'MOQ_pcs', 'FOB_Mundra_USD', 'Western_retail_USD', 'Target_buyers', 'Lead_time', 'Indicative_HS'];
 const csvRows = products.map((p) => [
   p.SKU, p.Product_Name, p.CatTitle, DEPT_LABEL[p.Dept], p.Material_Construction, p.Dimensions,
-  p.CBM, p.MoqNum, p.FOB_Mundra_USD, p.Western_Retail_USD, p.LeadTime, p.HSIndicative
+  p.CBM, p.MoqNum, p.FOB_Mundra_USD, p.Western_Retail_USD, p.Target_Buyers, p.LeadTime, p.HSIndicative
 ].map(csvEsc).join(','));
 fs.writeFileSync(
   path.join(DL_DIR, 'arawali-wholesale-price-list-2026.csv'),
   '\ufeff' + [csvHead.map(csvEsc).join(','), ...csvRows].join('\r\n') + '\r\n'
 );
+
+// ---- 3d. regenerate taxonomy-driven collection and division views ----
+function regenerateCollections() {
+  const file = path.join(WEB, 'collections.html');
+  if (!fs.existsSync(file)) return;
+  let html = fs.readFileSync(file, 'utf8');
+  const startMarker = '<div class="lux-collection-grid" id="curatedCollectionsGrid">';
+  const endMarker = '<!-- VIEW 2: COMPLETE 500-SKU MASTER CATALOG DIRECTORY';
+  const start = html.indexOf(startMarker);
+  const end = html.indexOf(endMarker);
+  if (start === -1 || end === -1) return;
+
+  const cards = categories.map((cat) => {
+    const items = products.filter((p) => p.CatNo === cat.no);
+    const division = PRESENTATION_DIVISIONS.find((d) => CATALOG_DIVISION_IDS[d.id] === cat.divisionId) || PRESENTATION_DIVISIONS[0];
+    const prices = items.map((p) => p.FobMin).filter((n) => n > 0);
+    const cbms = items.map((p) => p.CbmNum).filter((n) => n > 0);
+    const minP = prices.length ? Math.min(...prices).toFixed(2) : '0.00';
+    const maxP = prices.length ? Math.max(...prices).toFixed(2) : '0.00';
+    const minC = cbms.length ? Math.min(...cbms).toFixed(3) : '0.000';
+    const maxC = cbms.length ? Math.max(...cbms).toFixed(3) : '0.000';
+    const minMoq = Math.min(...items.map((p) => p.MoqNum));
+    const first = items[0];
+    const imgSrc = String(first.Image || '').replace(/^\.\.\//, '');
+    const description = String(first.Description || 'Handcrafted export collection from seasoned Indian hardwood and architectural iron.');
+    return `        <!-- Category ${cat.no}: ${esc(cat.title)} -->
+        <div class="lux-col-card" data-dept="${esc(division.id)}" data-cat="${esc(`Cat ${String(cat.no).padStart(2, '0')}: ${cat.title}`)}" data-cat-id="cat-${cat.no}">
+          <div class="lux-col-img-wrap" style="background-image: url('${esc(cssUrl(imgSrc))}');">
+            <span class="lux-col-badge-float">${division.icon} ${esc(division.name)}</span>
+            <span class="lux-col-sku-count">${items.length} SKUs</span>
+          </div>
+          <div class="lux-col-body">
+            <span class="lux-col-dept-tag">${esc(division.name.toUpperCase())}</span>
+            <h3 class="lux-col-title">${esc(cat.title)}</h3>
+            <p class="lux-col-desc">${esc(description.slice(0, 110))}${description.length > 110 ? '...' : ''}</p>
+            <div class="lux-col-materials">
+              <strong>Materials:</strong> ${esc(first.Material_Construction || 'Solid Hardwood & Hand-Forged Wrought Iron')}
+            </div>
+            <div class="lux-col-specs-grid">
+              <div class="spec-item"><span class="spec-lbl">MOQ</span><span class="spec-val">${minMoq} Pcs</span></div>
+              <div class="spec-item"><span class="spec-lbl">FOB Range</span><span class="spec-val">$${minP} – $${maxP}</span></div>
+              <div class="spec-item"><span class="spec-lbl">Average CBM</span><span class="spec-val">${minC} – ${maxC} CBM</span></div>
+            </div>
+            <div class="lux-col-actions">
+              <a href="c/${cat.slug}.html" class="lux-btn-explore">View Line Sheet &rarr;</a>
+              <button type="button" class="lux-btn-rfq btn-explore-category" data-cat="${esc(`Cat ${String(cat.no).padStart(2, '0')}: ${cat.title}`)}">Browse SKUs</button>
+            </div>
+          </div>
+        </div>`;
+  });
+
+  html = html.substring(0, start) + `${startMarker}\n${cards.join('\n')}\n      </div>\n\n      <!-- DIRECTORY VIEW NUMBERED PAGINATION -->\n      <div class="myntra-pagination-wrap" id="directoryPagination" style="margin-top: 28px; margin-bottom: 24px;"></div>\n\n      ` + html.substring(end);
+  fs.writeFileSync(file, html, 'utf8');
+}
+
+function regenerateCatalogDivisions() {
+  const file = path.join(WEB, 'catalog.html');
+  if (!fs.existsSync(file)) return;
+  let html = fs.readFileSync(file, 'utf8');
+  const config = divisionMeta.map((division) => ({
+    id: division.id,
+    name: division.name,
+    prefixes: division.categories.map((cat) => `Cat ${String(cat.no).padStart(2, '0')}`)
+  }));
+  const pattern = /const divisions = \[[\s\S]*?\n      \];/;
+  if (!pattern.test(html)) throw new Error('Could not locate catalog.html division configuration');
+  html = html.replace(pattern, `const divisions = ${safeJson(config)};`);
+  fs.writeFileSync(file, html, 'utf8');
+}
+
+function regenerateDepartmentPages() {
+  for (const division of divisionMeta) {
+    const file = path.join(WEB, division.targetUrl);
+    if (!fs.existsSync(file)) continue;
+    let html = fs.readFileSync(file, 'utf8');
+    const categoryStrings = division.categories.map((cat) => cat.name);
+    const pattern = /categories:\s*\[[\s\S]*?\]/;
+    if (!pattern.test(html)) throw new Error(`Could not locate category configuration in ${division.targetUrl}`);
+    html = html.replace(pattern, `categories: ${safeJson(categoryStrings)}`);
+    fs.writeFileSync(file, html, 'utf8');
+  }
+}
+
+regenerateCollections();
+regenerateCatalogDivisions();
+regenerateDepartmentPages();
 
 // ---- 4. sitemap ----
 const today = new Date().toISOString().slice(0, 10);
@@ -500,7 +737,7 @@ fs.writeFileSync(
 
 fs.writeFileSync(
   path.join(WEB, 'robots.txt'),
-  `User-agent: *\nAllow: /\nDisallow: /website/leads/\n\nSitemap: https://arawali.endeavoracademy.us/website/sitemap.xml\n`
+  `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nDisallow: /website/leads/\n\nSitemap: https://arawali.endeavoracademy.us/website/sitemap.xml\n`
 );
 
 // ---- report ----

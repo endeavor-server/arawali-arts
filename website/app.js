@@ -3,6 +3,16 @@
  * State Management, Interactive Container Dock, Quick Spec Modal & RFQ Engine
  */
 
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+window.escapeHtml = escapeHtml;
+
 // Global Master Product Catalog Store (Export Specifications & Compliance Metadata)
 const PRODUCT_CATALOG = {
   'AA-WB-101': {
@@ -292,7 +302,7 @@ const PRODUCT_CATALOG = {
   }
 };
 
-// Automatically sync ALL 500 SKUs into PRODUCT_CATALOG if products-data.js is loaded
+// Automatically sync ALL 333 SKUs into PRODUCT_CATALOG if products-data.js is loaded
 function syncAllProductsToCatalog() {
   if (typeof window !== 'undefined' && window.ALL_PRODUCTS_500 && Array.isArray(window.ALL_PRODUCTS_500)) {
     window.ALL_PRODUCTS_500.forEach(item => {
@@ -1403,14 +1413,14 @@ function initContainerCalculator() {
     row.dataset.sku = item.sku;
     row.innerHTML = `
       <div class="calc-item-info">
-        <strong class="calc-item-title" title="${item.title}">${item.title}</strong>
-        <span class="calc-item-meta">${item.sku} • ${item.cbm} CBM/pc • MOQ ${item.moq || 20}</span>
+        <strong class="calc-item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong>
+        <span class="calc-item-meta">${escapeHtml(item.sku)} • ${escapeHtml(item.cbm)} CBM/pc • MOQ ${escapeHtml(item.moq || 20)}</span>
       </div>
       <div class="calc-qty-control">
-        <button type="button" class="calc-qty-btn btn-minus" data-sku="${item.sku}" aria-label="Decrease quantity">−</button>
-        <input type="number" class="cbm-qty-input" data-sku="${item.sku}" data-cbm="${item.cbm}" value="${qty}" min="0" step="10">
-        <button type="button" class="calc-qty-btn btn-plus" data-sku="${item.sku}" aria-label="Increase quantity">+</button>
-        <button type="button" class="calc-remove-btn" data-sku="${item.sku}" title="Remove SKU" aria-label="Remove SKU">✕</button>
+        <button type="button" class="calc-qty-btn btn-minus" data-sku="${escapeHtml(item.sku)}" aria-label="Decrease quantity">−</button>
+        <input type="number" class="cbm-qty-input" data-sku="${escapeHtml(item.sku)}" data-cbm="${escapeHtml(item.cbm)}" value="${escapeHtml(qty)}" min="0" step="10">
+        <button type="button" class="calc-qty-btn btn-plus" data-sku="${escapeHtml(item.sku)}" aria-label="Increase quantity">+</button>
+        <button type="button" class="calc-remove-btn" data-sku="${escapeHtml(item.sku)}" title="Remove SKU" aria-label="Remove SKU">✕</button>
       </div>
     `;
     bindRowEvents(row);
@@ -1439,7 +1449,7 @@ function initContainerCalculator() {
     });
   }
 
-  // Populate the 500-SKU Master Catalog Quick Add Dropdown with cleanly truncated option labels
+  // Populate the 333-SKU Master Catalog Quick Add Dropdown with cleanly truncated option labels
   if (skuSelect && window.ALL_PRODUCTS_500) {
     if (skuSelect.options.length <= 1) {
       const sortedItems = [...window.ALL_PRODUCTS_500].sort((a,b) => a.SKU.localeCompare(b.SKU));
@@ -1606,27 +1616,27 @@ function initDepartmentPage(config) {
       const card = document.createElement('div');
       card.className = 'card';
       card.innerHTML = `
-        <div class="card-image-wrapper" onclick="window.openProductSpec && window.openProductSpec('${item.SKU}')" style="cursor: pointer;">
-          <span class="card-badge">SKU: ${item.SKU}</span>
-          <img src="${item.Image}" srcset="${webpSrcset(item.Image)}" sizes="(max-width: 640px) 92vw, (max-width: 1100px) 45vw, 300px" alt="${item.Product_Name}" loading="lazy" decoding="async">
+        <div class="card-image-wrapper" onclick="window.openProductSpec && window.openProductSpec('${escapeHtml(item.SKU)}')" style="cursor: pointer;">
+          <span class="card-badge">SKU: ${escapeHtml(item.SKU)}</span>
+          <img src="${escapeHtml(item.Image)}" srcset="${escapeHtml(webpSrcset(item.Image))}" sizes="(max-width: 640px) 92vw, (max-width: 1100px) 45vw, 300px" alt="${escapeHtml(item.Product_Name)}" loading="lazy" decoding="async">
         </div>
         <div class="card-content">
-          <span class="card-category">${item.Category.split(':')[1]?.trim() || item.Category}</span>
-          <h3 class="card-title" onclick="window.openProductSpec && window.openProductSpec('${item.SKU}')" style="cursor: pointer;">${item.Product_Name}</h3>
-          <p class="card-description">${item.Material_Construction}</p>
+          <span class="card-category">${escapeHtml(item.Category.split(':')[1]?.trim() || item.Category)}</span>
+          <h3 class="card-title" onclick="window.openProductSpec && window.openProductSpec('${escapeHtml(item.SKU)}')" style="cursor: pointer;">${escapeHtml(item.Product_Name)}</h3>
+          <p class="card-description">${escapeHtml(item.Material_Construction)}</p>
           <div class="card-specs">
-            <span><strong>Dim:</strong> ${item.Dimensions.split('/')[0]}</span>
-            <span><strong>CBM:</strong> ${item.CBM}</span>
-            <span><strong>FOB:</strong> ${item.FOB_Mundra_USD}</span>
+            <span><strong>Dim:</strong> ${escapeHtml(item.Dimensions.split('/')[0])}</span>
+            <span><strong>CBM:</strong> ${escapeHtml(item.CBM)}</span>
+            <span><strong>FOB:</strong> ${escapeHtml(item.FOB_Mundra_USD)}</span>
           </div>
           <div style="font-size: 0.8rem; color: #665C54; margin-top: 6px; display: flex; justify-content: space-between;">
-            <span><strong>Retail:</strong> ${item.Western_Retail_USD}</span>
-            <span><strong>MOQ:</strong> ${item.MOQ || '25 Pcs'}</span>
+            <span><strong>Retail:</strong> ${escapeHtml(item.Western_Retail_USD)}</span>
+            <span><strong>MOQ:</strong> ${escapeHtml(item.MOQ || '25 Pcs')}</span>
           </div>
-          <div class="target-buyer-tag" style="margin-top: 6px;">Target: ${item.Target_Buyers}</div>
+          <div class="target-buyer-tag" style="margin-top: 6px;">Target: ${escapeHtml(item.Target_Buyers)}</div>
           <div class="card-actions">
-            <button class="card-btn-add" data-sku="${item.SKU}">+ Add to RFQ</button>
-            <button class="btn-spec" data-sku="${item.SKU}" title="View Full Export Spec Sheet">Specs ℹ</button>
+            <button class="card-btn-add" data-sku="${escapeHtml(item.SKU)}">+ Add to RFQ</button>
+            <button class="btn-spec" data-sku="${escapeHtml(item.SKU)}" title="View Full Export Spec Sheet">Specs ℹ</button>
           </div>
         </div>
       `;
@@ -1720,7 +1730,7 @@ window.initDepartmentPage = initDepartmentPage;
 
 // ==========================================================================
 // ==========================================================================
-// 500-SKU GLOBAL COMMAND PALETTE (Cmd+K / Ctrl+K) — Full Virtual Scroll
+// 333-SKU GLOBAL COMMAND PALETTE (Cmd+K / Ctrl+K) — Full Virtual Scroll
 // ==========================================================================
 function initCommandPalette() {
   const navBtn = document.getElementById('nav-cmd-k-btn');
@@ -1735,7 +1745,7 @@ function initCommandPalette() {
       <div class="cmd-palette-modal" role="dialog" aria-modal="true" aria-label="Command Search" data-lenis-prevent="true">
         <div class="cmd-palette-header">
           <span class="cmd-palette-search-icon">🔍</span>
-          <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Search 500 SKUs by name, wood species, jaali, or CBM..." autocomplete="off">
+          <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Search 333 SKUs by name, wood species, jaali, or CBM..." autocomplete="off">
           <button type="button" id="cmd-palette-close" class="cmd-palette-close" aria-label="Close Search">✕</button>
         </div>
         <div id="cmd-palette-results" class="cmd-palette-results" data-lenis-prevent="true"></div>
@@ -1745,7 +1755,7 @@ function initCommandPalette() {
             <span><kbd>Enter</kbd> Open Specs</span>
             <span><kbd>Esc</kbd> Close</span>
           </div>
-          <span id="cmd-palette-count">500 SKUs indexed</span>
+          <span id="cmd-palette-count">333 SKUs indexed</span>
         </div>
       </div>
     `;
@@ -1864,17 +1874,17 @@ function initCommandPalette() {
       row.dataset.index = globalIndex;
       row.dataset.sku = sku;
       row.innerHTML = `
-        <img class="cmd-result-thumb" src="${img}" alt="${title}" onerror="this.src='../assets/hero_live_edge_table.jpg'">
+        <img class="cmd-result-thumb" src="${escapeHtml(img)}" alt="${escapeHtml(title)}" onerror="this.src='../assets/hero_live_edge_table.jpg'">
         <div class="cmd-result-info">
           <div class="cmd-result-top">
-            <span class="cmd-result-sku">${sku}</span>
-            <span class="cmd-result-title">${title}</span>
+            <span class="cmd-result-sku">${escapeHtml(sku)}</span>
+            <span class="cmd-result-title">${escapeHtml(title)}</span>
           </div>
-          <div class="cmd-result-meta">${species} • ${cbm} CBM/pc • MOQ ${moq} Pcs</div>
+          <div class="cmd-result-meta">${escapeHtml(species)} • ${escapeHtml(cbm)} CBM/pc • MOQ ${escapeHtml(moq)} Pcs</div>
         </div>
         <div class="cmd-result-actions-group">
-          <button type="button" class="cmd-result-spec-btn" data-sku="${sku}" title="View Full Export Spec Sheet">Specs ℹ</button>
-          <button type="button" class="cmd-result-action" data-sku="${sku}">+ Add RFQ</button>
+          <button type="button" class="cmd-result-spec-btn" data-sku="${escapeHtml(sku)}" title="View Full Export Spec Sheet">Specs ℹ</button>
+          <button type="button" class="cmd-result-action" data-sku="${escapeHtml(sku)}">+ Add RFQ</button>
         </div>
       `;
 
@@ -2131,20 +2141,20 @@ function initRFQDrawer() {
       const card = document.createElement('div');
       card.className = 'drawer-item-card';
       card.innerHTML = `
-        <img src="${img}" alt="${title}" class="drawer-item-img" onerror="this.src='../assets/charcuterie_board_deluxe.jpg'">
+        <img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" class="drawer-item-img" onerror="this.src='../assets/charcuterie_board_deluxe.jpg'">
         <div class="drawer-item-details">
-          <span class="drawer-item-sku">${sku}</span>
-          <div class="drawer-item-title" title="${title}">${title}</div>
+          <span class="drawer-item-sku">${escapeHtml(sku)}</span>
+          <div class="drawer-item-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
           <div class="drawer-item-specs">
-            <span>FOB: ${fob}</span> • <span>${unitCbm} CBM/pc</span>
+            <span>FOB: ${escapeHtml(fob)}</span> • <span>${escapeHtml(unitCbm)} CBM/pc</span>
           </div>
           <div class="drawer-item-stepper-row">
             <div class="qty-stepper">
-              <button type="button" class="qty-stepper-btn btn-dec" data-sku="${sku}">−</button>
-              <span class="qty-stepper-val">${it.qty}</span>
-              <button type="button" class="qty-stepper-btn btn-inc" data-sku="${sku}">+</button>
+              <button type="button" class="qty-stepper-btn btn-dec" data-sku="${escapeHtml(sku)}">−</button>
+              <span class="qty-stepper-val">${escapeHtml(it.qty)}</span>
+              <button type="button" class="qty-stepper-btn btn-inc" data-sku="${escapeHtml(sku)}">+</button>
             </div>
-            <button type="button" class="drawer-item-remove" data-sku="${sku}">Remove ✕</button>
+            <button type="button" class="drawer-item-remove" data-sku="${escapeHtml(sku)}">Remove ✕</button>
           </div>
         </div>
       `;
@@ -2371,8 +2381,8 @@ function initMyntraCatalogPage(config) {
         const label = document.createElement('label');
         label.className = 'myntra-facet-item';
         label.innerHTML = `
-          <input type="checkbox" value="${c}" ${selectedCategories.has(c) ? 'checked' : ''}>
-          <span class="facet-name">${cName}</span>
+          <input type="checkbox" value="${escapeHtml(c)}" ${selectedCategories.has(c) ? 'checked' : ''}>
+          <span class="facet-name">${escapeHtml(cName)}</span>
           <span class="facet-count">(${count})</span>
         `;
         const cb = label.querySelector('input');
@@ -2476,8 +2486,8 @@ function initMyntraCatalogPage(config) {
       const cName = c.split(':')[1]?.trim() || c;
       const isActive = selectedCategories.has(c);
       html += `
-        <div class="subcat-chip ${isActive ? 'active' : ''}" data-cat="${encodeURIComponent(c)}">
-          <span>${cName}</span>
+        <div class="subcat-chip ${isActive ? 'active' : ''}" data-cat="${escapeHtml(encodeURIComponent(c))}">
+          <span>${escapeHtml(cName)}</span>
           <span class="chip-count">${count}</span>
         </div>
       `;
@@ -2648,26 +2658,26 @@ function initMyntraCatalogPage(config) {
       const img = item.Image || `../assets/sku_${item.SKU.toLowerCase().replace(/-/g, '_')}.jpg`;
 
       card.innerHTML = `
-        <div class="card-image-wrapper" onclick="window.openProductSpec && window.openProductSpec('${item.SKU}')" style="cursor: pointer;">
-          <span class="card-badge">SKU: ${item.SKU}</span>
-          <img src="${img}" alt="${item.Product_Name}" loading="lazy" decoding="async" onerror="this.src='../assets/charcuterie_board_deluxe.jpg'">
+        <div class="card-image-wrapper" onclick="window.openProductSpec && window.openProductSpec('${escapeHtml(item.SKU)}')" style="cursor: pointer;">
+          <span class="card-badge">SKU: ${escapeHtml(item.SKU)}</span>
+          <img src="${escapeHtml(img)}" alt="${escapeHtml(item.Product_Name)}" loading="lazy" decoding="async" onerror="this.src='../assets/charcuterie_board_deluxe.jpg'">
         </div>
         <div class="card-content">
-          <span class="card-category">${catName}</span>
-          <h3 class="card-title" onclick="window.openProductSpec && window.openProductSpec('${item.SKU}')" style="cursor: pointer;" title="${item.Product_Name}">${item.Product_Name}</h3>
-          <p class="card-description">${item.Material_Construction}</p>
+          <span class="card-category">${escapeHtml(catName)}</span>
+          <h3 class="card-title" onclick="window.openProductSpec && window.openProductSpec('${escapeHtml(item.SKU)}')" style="cursor: pointer;" title="${escapeHtml(item.Product_Name)}">${escapeHtml(item.Product_Name)}</h3>
+          <p class="card-description">${escapeHtml(item.Material_Construction)}</p>
           <div class="card-specs">
-            <span><strong>Dim:</strong> ${item.Dimensions.split('/')[0]}</span>
-            <span><strong>CBM:</strong> ${cbm}</span>
-            <span><strong>FOB:</strong> ${fob}</span>
+            <span><strong>Dim:</strong> ${escapeHtml(item.Dimensions.split('/')[0])}</span>
+            <span><strong>CBM:</strong> ${escapeHtml(cbm)}</span>
+            <span><strong>FOB:</strong> ${escapeHtml(fob)}</span>
           </div>
           <div style="font-size: 0.8rem; color: #665C54; margin-top: 6px; display: flex; justify-content: space-between;">
-            <span><strong>Retail:</strong> ${item.Western_Retail_USD}</span>
-            <span><strong>MOQ:</strong> ${moq}</span>
+            <span><strong>Retail:</strong> ${escapeHtml(item.Western_Retail_USD)}</span>
+            <span><strong>MOQ:</strong> ${escapeHtml(moq)}</span>
           </div>
           <div class="card-actions">
-            <button class="card-btn-add" data-sku="${item.SKU}">+ Add to RFQ</button>
-            <button class="btn-spec" data-sku="${item.SKU}" title="View Full Export Spec Sheet">Specs ℹ</button>
+            <button class="card-btn-add" data-sku="${escapeHtml(item.SKU)}">+ Add to RFQ</button>
+            <button class="btn-spec" data-sku="${escapeHtml(item.SKU)}" title="View Full Export Spec Sheet">Specs ℹ</button>
           </div>
         </div>
       `;
@@ -2777,7 +2787,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Living & Dining Furniture",
     icon: "🪑",
     badge: "Kiln-Dried 8-10% MC",
-    skuCount: "50 SKUs",
+    skuCount: "39 SKUs",
     sla: "Mortise & Tenon Joinery • SLA 8-10% MC",
     tagline: "Solid Sheesham, Mango & Acacia dining & accent tables",
     description: "Architectural live-edge dining slabs, trestle tables, occasional coffee tables, hospitality benches, and bar seating engineered with traditional mortise-and-tenon joinery for North American and European climates.",
@@ -2785,11 +2795,11 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/hero_live_edge_table.jpg",
     specs: ["Kiln Moisture: 8%–10% SLA", "Mortise & Tenon Joinery", "FOB Mundra Direct"],
     categories: [
-      { name: "Cat 03: Coffee, Accent & Occasional Tables", title: "Coffee, Accent & Occasional Tables", url: "living-dining.html?cat=cat-03", count: 10 },
-      { name: "Cat 05: Dining Tables & Hospitality Seating", title: "Dining Tables & Hospitality Seating", url: "living-dining.html?cat=cat-05", count: 10 },
-      { name: "Cat 47: Bar Stools, Counter Chairs & Island Seating", title: "Bar Stools & Island Counter Chairs", url: "living-dining.html?cat=cat-47", count: 10 },
-      { name: "Cat 14: Luxury Bedroom Accents & Headboards", title: "Luxury Headboards & Bedroom Accents", url: "living-dining.html?cat=cat-14", count: 10 },
-      { name: "Cat 33: Hospitality Luggage Racks & Bedroom Valets", title: "Hospitality Luggage Racks & Valets", url: "living-dining.html?cat=cat-33", count: 10 }
+      { name: "Cat 03: Coffee, Accent & Occasional Tables", title: "Coffee, Accent & Occasional Tables", url: "living-dining.html?cat=cat-03", count: 8 },
+      { name: "Cat 05: Dining Tables & Hospitality Seating", title: "Dining Tables & Hospitality Seating", url: "living-dining.html?cat=cat-05", count: 8 },
+      { name: "Cat 47: Bar Stools, Counter Chairs & Island Seating", title: "Bar Stools & Island Counter Chairs", url: "living-dining.html?cat=cat-47", count: 8 },
+      { name: "Cat 14: Luxury Bedroom Accents & Headboards", title: "Luxury Headboards & Bedroom Accents", url: "living-dining.html?cat=cat-14", count: 6 },
+      { name: "Cat 33: Hospitality Luggage Racks & Bedroom Valets", title: "Hospitality Luggage Racks & Valets", url: "living-dining.html?cat=cat-33", count: 9 }
     ]
   },
   {
@@ -2797,7 +2807,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Case Goods & Storage",
     icon: "🗄️",
     badge: "ISTA-1A Drop Tested",
-    skuCount: "70 SKUs",
+    skuCount: "47 SKUs",
     sla: "European Soft-Close Hardware • Flat-Pack KD",
     tagline: "Credenzas, sideboards, bookcases & apothecary chests",
     description: "Jodhpur Moorish jaali credenzas, fluted timber media consoles, industrial library étagères, and apothecary file chests fitted with European soft-close hardware and flat-pack KD export packaging.",
@@ -2806,12 +2816,12 @@ window.EXPORT_DIVISIONS_DATA = [
     specs: ["European Soft-Close Hardware", "ISTA-1A Drop Tested", "Flat-Pack KD Engineering"],
     categories: [
       { name: "Cat 04: Case Goods, Credenzas & Storage Buffets", title: "Credenzas, Buffets & Media Consoles", url: "case-goods.html?cat=cat-04", count: 10 },
-      { name: "Cat 07: Home Organization, Shelving & Bookcases", title: "Home Organization & Wall Shelving", url: "case-goods.html?cat=cat-07", count: 10 },
-      { name: "Cat 28: Bookshelves, Bookcases & Étagère Towers", title: "Bookshelves & Étagère Towers", url: "case-goods.html?cat=cat-28", count: 10 },
-      { name: "Cat 13: Entryway, Mudroom & Foyer Utility", title: "Entryway Hall Trees & Mudroom Utility", url: "case-goods.html?cat=cat-13", count: 10 },
-      { name: "Cat 25: Music, Audio & Vinyl Record Storage", title: "Vinyl Audio & Turntable Consoles", url: "case-goods.html?cat=cat-25", count: 10 },
-      { name: "Cat 32: Laundry, Utility & Mudroom Organizers", title: "Laundry & Mudroom Utility Organizers", url: "case-goods.html?cat=cat-32", count: 10 },
-      { name: "Cat 44: Kitchen Island Carts, Baker’s Racks & Butcher Blocks", title: "Rolling Island Carts & Baker’s Racks", url: "case-goods.html?cat=cat-44", count: 10 }
+      { name: "Cat 07: Home Organization, Shelving & Bookcases", title: "Home Organization & Wall Shelving", url: "case-goods.html?cat=cat-07", count: 4 },
+      { name: "Cat 28: Bookshelves, Bookcases & Étagère Towers", title: "Bookshelves & Étagère Towers", url: "case-goods.html?cat=cat-28", count: 9 },
+      { name: "Cat 13: Entryway, Mudroom & Foyer Utility", title: "Entryway Hall Trees & Mudroom Utility", url: "case-goods.html?cat=cat-13", count: 5 },
+      { name: "Cat 25: Music, Audio & Vinyl Record Storage", title: "Vinyl Audio & Turntable Consoles", url: "case-goods.html?cat=cat-25", count: 8 },
+      { name: "Cat 32: Laundry, Utility & Mudroom Organizers", title: "Laundry & Mudroom Utility Organizers", url: "case-goods.html?cat=cat-32", count: 5 },
+      { name: "Cat 44: Kitchen Island Carts, Baker’s Racks & Butcher Blocks", title: "Rolling Island Carts & Baker’s Racks", url: "case-goods.html?cat=cat-44", count: 6 }
     ]
   },
   {
@@ -2819,7 +2829,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Kitchen, Tabletop & Entertaining",
     icon: "🍷",
     badge: "FDA/LFGB Food-Safe",
-    skuCount: "70 SKUs",
+    skuCount: "35 SKUs",
     sla: "Food-Safe Lacquer • Retail Gift-Box Ready",
     tagline: "End-grain blocks, charcuterie boards & barware",
     description: "High-velocity culinary woodcraft including organic live-edge charcuterie boards, hand-turned salad bowls, marble & acacia barware, and wine cellar furnishings. Optimized for Amazon FBA and boutique gift retail.",
@@ -2827,13 +2837,12 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/charcuterie_board_deluxe.jpg",
     specs: ["Food-Safe Certified Lacquer", "Gift-Box Ready Packaging", "Amazon Proven Velocity"],
     categories: [
-      { name: "Cat 01: Tabletop, Serveware & Culinary Woodcraft", title: "Charcuterie Boards & Serving Platters", url: "tabletop.html?cat=cat-01", count: 10 },
-      { name: "Cat 09: Barware, Wine Storage & Entertaining Essentials", title: "Barware, Wine Racks & Mobile Carts", url: "tabletop.html?cat=cat-09", count: 10 },
-      { name: "Cat 15: Kitchen Organization & Pantry Woodcraft", title: "Magnetic Knife Strips & Spice Racks", url: "tabletop.html?cat=cat-15", count: 10 },
-      { name: "Cat 22: Home Barista, Coffee Bar & Tea Stations", title: "Pour-Over Stands & Barista Stations", url: "tabletop.html?cat=cat-22", count: 10 },
-      { name: "Cat 31: Wine Cellar & Vineyard Estate Furnishings", title: "Wine Riddling Racks & Estate Furnishings", url: "tabletop.html?cat=cat-31", count: 10 },
-      { name: "Cat 37: Table Linens, Charger Plates & Dining Accents", title: "Turned Charger Plates & Table Accents", url: "tabletop.html?cat=cat-37", count: 10 },
-      { name: "Cat 40: Trays, Platters & Ottoman Serving Boards", title: "Ottoman Serving Trays & Bed Lap Desks", url: "tabletop.html?cat=cat-40", count: 10 }
+      { name: "Cat 01: Tabletop, Serveware & Culinary Woodcraft", title: "Charcuterie Boards & Serving Platters", url: "tabletop.html?cat=cat-01", count: 9 },
+      { name: "Cat 09: Barware, Wine Storage & Entertaining Essentials", title: "Barware, Wine Racks & Mobile Carts", url: "tabletop.html?cat=cat-09", count: 5 },
+      { name: "Cat 22: Home Barista, Coffee Bar & Tea Stations", title: "Pour-Over Stands & Barista Stations", url: "tabletop.html?cat=cat-22", count: 4 },
+      { name: "Cat 31: Wine Cellar & Vineyard Estate Furnishings", title: "Wine Riddling Racks & Estate Furnishings", url: "tabletop.html?cat=cat-31", count: 3 },
+      { name: "Cat 37: Table Linens, Charger Plates & Dining Accents", title: "Turned Charger Plates & Table Accents", url: "tabletop.html?cat=cat-37", count: 6 },
+      { name: "Cat 40: Trays, Platters & Ottoman Serving Boards", title: "Ottoman Serving Trays & Bed Lap Desks", url: "tabletop.html?cat=cat-40", count: 8 }
     ]
   },
   {
@@ -2841,7 +2850,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Architectural Wall Decor & Mirrors",
     icon: "🪞",
     badge: "Silvered Float Glass",
-    skuCount: "60 SKUs",
+    skuCount: "33 SKUs",
     sla: "Rust-Proof Matte Coat • Distortion-Free Glass",
     tagline: "Jharokha arch mirrors, jaali panels & wall clocks",
     description: "Hand-forged pierced iron jaali panels, Rajasthani cathedral Jharokha mirrors, oversized floor leaners, kinetic gear wall clocks, and architectural carved wooden transoms with rust-proof powder coats.",
@@ -2849,12 +2858,12 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/hero_jharokha_mirror.jpg",
     specs: ["Commercial Float Mirror Glass", "Rust-Proof Matte Finish", "VRIKSH Legal Timber"],
     categories: [
-      { name: "Cat 02: Architectural Wall Decor & Wrought Iron Art", title: "Pierced Iron Jaali Wall Panels & Sconces", url: "wall-decor.html?cat=cat-02", count: 10 },
-      { name: "Cat 16: Clocks, Timepieces & Kinetic Wall Art", title: "Industrial Skeleton & Sunburst Clocks", url: "wall-decor.html?cat=cat-16", count: 10 },
-      { name: "Cat 38: Wall Hooks, Coat Racks & Hanging Storage", title: "Cast Iron Wall Hooks & Coat Racks", url: "wall-decor.html?cat=cat-38", count: 10 },
-      { name: "Cat 39: Mirrors, Jharokha Art & Dressing Glasses", title: "Jharokha Arch Mirrors & Leaners", url: "wall-decor.html?cat=cat-39", count: 10 },
-      { name: "Cat 45: Picture Frames, Gallery Rails & Photo Displays", title: "Solid Hardwood Gallery Frame Sets", url: "wall-decor.html?cat=cat-45", count: 10 },
-      { name: "Cat 48: Architectural Accents, Brackets & Carved Corbels", title: "Carved Island Corbels & Transom Grilles", url: "wall-decor.html?cat=cat-48", count: 10 }
+      { name: "Cat 02: Architectural Wall Decor & Wrought Iron Art", title: "Pierced Iron Jaali Wall Panels & Sconces", url: "wall-decor.html?cat=cat-02", count: 5 },
+      { name: "Cat 16: Clocks, Timepieces & Kinetic Wall Art", title: "Industrial Skeleton & Sunburst Clocks", url: "wall-decor.html?cat=cat-16", count: 3 },
+      { name: "Cat 38: Wall Hooks, Coat Racks & Hanging Storage", title: "Cast Iron Wall Hooks & Coat Racks", url: "wall-decor.html?cat=cat-38", count: 6 },
+      { name: "Cat 39: Mirrors, Jharokha Art & Dressing Glasses", title: "Jharokha Arch Mirrors & Leaners", url: "wall-decor.html?cat=cat-39", count: 3 },
+      { name: "Cat 45: Picture Frames, Gallery Rails & Photo Displays", title: "Solid Hardwood Gallery Frame Sets", url: "wall-decor.html?cat=cat-45", count: 8 },
+      { name: "Cat 48: Architectural Accents, Brackets & Carved Corbels", title: "Carved Island Corbels & Transom Grilles", url: "wall-decor.html?cat=cat-48", count: 8 }
     ]
   },
   {
@@ -2862,7 +2871,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Lighting & Fireplace Hearthcraft",
     icon: "🕯️",
     badge: "CE / UL Compatible",
-    skuCount: "50 SKUs",
+    skuCount: "43 SKUs",
     sla: "CE/UL Wireways • Heat-Resistant Black Patina",
     tagline: "Ambient Moroccan lanterns, pendants & fire tools",
     description: "Pierced wrought iron ambient lanterns, draped wood bead chandeliers, linear table candelabras, heavy 5-piece fireplace tool sets, and crescent firewood log hoops designed for luxury mountain and estate living.",
@@ -2870,11 +2879,11 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/fireplace_tool_set_iron.jpg",
     specs: ["CE / UL Compatible Wireways", "Hand-Hammered Wrought Iron", "Heat-Resistant Patina"],
     categories: [
-      { name: "Cat 06: Decorative Lighting, Lanterns & Ambient Accents", title: "Pierced Metal Ambient Lanterns & Lamps", url: "lighting-hearth.html?cat=cat-06", count: 10 },
-      { name: "Cat 12: Fireplace, Hearth & Mantle Ironcraft", title: "5-Piece Hand-Forged Fireplace Tool Sets", url: "lighting-hearth.html?cat=cat-12", count: 10 },
-      { name: "Cat 26: Luxury Lighting Pendants & Chandeliers", title: "Wood Bead & Wagon Wheel Chandeliers", url: "lighting-hearth.html?cat=cat-26", count: 10 },
+      { name: "Cat 06: Decorative Lighting, Lanterns & Ambient Accents", title: "Pierced Metal Ambient Lanterns & Lamps", url: "lighting-hearth.html?cat=cat-06", count: 9 },
+      { name: "Cat 12: Fireplace, Hearth & Mantle Ironcraft", title: "5-Piece Hand-Forged Fireplace Tool Sets", url: "lighting-hearth.html?cat=cat-12", count: 7 },
+      { name: "Cat 26: Luxury Lighting Pendants & Chandeliers", title: "Wood Bead & Wagon Wheel Chandeliers", url: "lighting-hearth.html?cat=cat-26", count: 9 },
       { name: "Cat 35: Candle Holders, Candelabras & Votive Lanterns", title: "Linear Table Candelabras & Lanterns", url: "lighting-hearth.html?cat=cat-35", count: 10 },
-      { name: "Cat 41: Fireplace Accessories, Mantels & Wood Storage", title: "Fireplace Screens, Hoppers & Mantels", url: "lighting-hearth.html?cat=cat-41", count: 10 }
+      { name: "Cat 41: Fireplace Accessories, Mantels & Wood Storage", title: "Fireplace Screens, Hoppers & Mantels", url: "lighting-hearth.html?cat=cat-41", count: 8 }
     ]
   },
   {
@@ -2882,7 +2891,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Garden, Patio & Outdoor Living",
     icon: "🌿",
     badge: "Weather-Resistant Seal",
-    skuCount: "60 SKUs",
+    skuCount: "46 SKUs",
     sla: "Exterior Marine Coating • UV-Stabilized Seal",
     tagline: "Iron arbors, trellises, bistro sets & fire vessels",
     description: "Hand-hammered iron garden arbors, French diamond trellises, foldable acacia bistro sets, raised iron planter ladders, glass Wardian greenhouse terrariums, and outdoor bioethanol fire bowls.",
@@ -2890,12 +2899,12 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/iron_garden_trellis_arbor.jpg",
     specs: ["Weather-Resistant Outdoor Seal", "Hand-Forged Architectural Iron", "High-Margin Density"],
     categories: [
-      { name: "Cat 10: Planters, Botanical Stands & Garden Ironcraft", title: "Raised Wood & Iron Plant Stands", url: "garden-outdoor.html?cat=cat-10", count: 10 },
-      { name: "Cat 24: Outdoor Cooking, BBQ & Grill Accessories", title: "End-Grain BBQ Meat Carving Blocks", url: "garden-outdoor.html?cat=cat-24", count: 10 },
-      { name: "Cat 30: Outdoor Patio Furniture & Balcony Living", title: "Folding Acacia Patio Sets & Garden Benches", url: "garden-outdoor.html?cat=cat-30", count: 10 },
-      { name: "Cat 34: Garden Trellises, Arbors & Landscape Structures", title: "Arched Iron Garden Arbors & Trellises", url: "garden-outdoor.html?cat=cat-34", count: 10 },
-      { name: "Cat 43: Planters, Terrariums & Miniature Greenhouses", title: "Glass & Iron Greenhouse Terrariums", url: "garden-outdoor.html?cat=cat-43", count: 10 },
-      { name: "Cat 50: Outdoor Lighting, Torches & Fire Vessels", title: "Tabletop Bioethanol Fire Bowls & Torches", url: "garden-outdoor.html?cat=cat-50", count: 10 }
+      { name: "Cat 10: Planters, Botanical Stands & Garden Ironcraft", title: "Raised Wood & Iron Plant Stands", url: "garden-outdoor.html?cat=cat-10", count: 8 },
+      { name: "Cat 24: Outdoor Cooking, BBQ & Grill Accessories", title: "End-Grain BBQ Meat Carving Blocks", url: "garden-outdoor.html?cat=cat-24", count: 8 },
+      { name: "Cat 30: Outdoor Patio Furniture & Balcony Living", title: "Folding Acacia Patio Sets & Garden Benches", url: "garden-outdoor.html?cat=cat-30", count: 9 },
+      { name: "Cat 34: Garden Trellises, Arbors & Landscape Structures", title: "Arched Iron Garden Arbors & Trellises", url: "garden-outdoor.html?cat=cat-34", count: 3 },
+      { name: "Cat 43: Planters, Terrariums & Miniature Greenhouses", title: "Glass & Iron Greenhouse Terrariums", url: "garden-outdoor.html?cat=cat-43", count: 9 },
+      { name: "Cat 50: Outdoor Lighting, Torches & Fire Vessels", title: "Tabletop Bioethanol Fire Bowls & Torches", url: "garden-outdoor.html?cat=cat-50", count: 9 }
     ]
   },
   {
@@ -2903,7 +2912,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Home Office, Keepsakes & Vanity",
     icon: "✒️",
     badge: "Velvet Lined & Brass Inlay",
-    skuCount: "60 SKUs",
+    skuCount: "33 SKUs",
     sla: "Precision CNC Veneers • Anti-Tarnish Velvet",
     tagline: "Desk risers, locking jewelry chests & hardware",
     description: "Dual-monitor ergonomic desk risers, turned wooden cable boxes, multi-tier locking jewelry chests, watch display boxes, hand-carved memory keepsake urns, and hand-forged architectural ironmongery pulls.",
@@ -2911,12 +2920,12 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/book_keepsake_box.jpg",
     specs: ["Solid Brass Inlays & Hinges", "Anti-Tarnish Velvet Lining", "Artisanal Hand Joinery"],
     categories: [
-      { name: "Cat 08: Desk Accessories, Keepsakes & Luxury Stationery", title: "Book Keepsakes & Sculptural Paperweights", url: "office-vanity.html?cat=cat-08", count: 10 },
-      { name: "Cat 23: Hardware, Knobs, Pulls & Architectural Ironmongery", title: "Hand-Forged Cabinet Pulls & Barn Handles", url: "office-vanity.html?cat=cat-23", count: 10 },
-      { name: "Cat 27: Sewing, Knitting & Haberdashery Woodcraft", title: "Turned Yarn Bowls & Sewing Chests", url: "office-vanity.html?cat=cat-27", count: 10 },
-      { name: "Cat 29: Jewelry Boxes, Vanity Organizers & Caskets", title: "Locking Hardwood Jewelry & Watch Chests", url: "office-vanity.html?cat=cat-29", count: 10 },
-      { name: "Cat 36: Desk Organizers, Tech Accessories & Home Office", title: "Dual-Monitor Wood Risers & Wrist Rests", url: "office-vanity.html?cat=cat-36", count: 10 },
-      { name: "Cat 42: Decorative Boxes, Urns & Memory Keepsakes", title: "Carved Memory Urns & Puzzle Boxes", url: "office-vanity.html?cat=cat-42", count: 10 }
+      { name: "Cat 08: Desk Accessories, Keepsakes & Luxury Stationery", title: "Book Keepsakes & Sculptural Paperweights", url: "office-vanity.html?cat=cat-08", count: 5 },
+      { name: "Cat 23: Hardware, Knobs, Pulls & Architectural Ironmongery", title: "Hand-Forged Cabinet Pulls & Barn Handles", url: "office-vanity.html?cat=cat-23", count: 5 },
+      { name: "Cat 27: Sewing, Knitting & Haberdashery Woodcraft", title: "Turned Yarn Bowls & Sewing Chests", url: "office-vanity.html?cat=cat-27", count: 6 },
+      { name: "Cat 29: Jewelry Boxes, Vanity Organizers & Caskets", title: "Locking Hardwood Jewelry & Watch Chests", url: "office-vanity.html?cat=cat-29", count: 8 },
+      { name: "Cat 36: Desk Organizers, Tech Accessories & Home Office", title: "Dual-Monitor Wood Risers & Wrist Rests", url: "office-vanity.html?cat=cat-36", count: 9 },
+      { name: "Cat 42: Decorative Boxes, Urns & Memory Keepsakes", title: "Carved Memory Urns & Puzzle Boxes", url: "office-vanity.html?cat=cat-42", count: 7 }
     ]
   },
   {
@@ -2924,7 +2933,7 @@ window.EXPORT_DIVISIONS_DATA = [
     name: "Kids, Pets, Leisure & Heritage",
     icon: "♟️",
     badge: "ASTM F963 Non-Toxic",
-    skuCount: "80 SKUs",
+    skuCount: "57 SKUs",
     sla: "ASTM F963 Toy Safety • Lead-Free Eco Seal",
     tagline: "Montessori toys, elevated pet diners & game sets",
     description: "Montessori curved balance boards, children activity desks, elevated acacia dog feeding stations, luxury pet daybeds, heirloom solid Sheesham chess sets, spa bathtub caddies, and cultural sacred chowkis.",
@@ -2932,17 +2941,33 @@ window.EXPORT_DIVISIONS_DATA = [
     heroBg: "../assets/hardwood_chess_board.jpg",
     specs: ["ASTM F963 Safety Compliant", "Lead-Free Non-Toxic Stains", "Heirloom Quality Joinery"],
     categories: [
-      { name: "Cat 11: Bathroom, Spa & Wellness Woodcraft", title: "Expandable Bathtub Caddies & Floor Mats", url: "kids-leisure.html?cat=cat-11", count: 10 },
-      { name: "Cat 17: Children, Nursery & Montessori Wooden Toys", title: "Montessori Balance Boards & Rainbow Arches", url: "kids-leisure.html?cat=cat-17", count: 10 },
+      { name: "Cat 11: Bathroom, Spa & Wellness Woodcraft", title: "Expandable Bathtub Caddies & Floor Mats", url: "kids-leisure.html?cat=cat-11", count: 6 },
+      { name: "Cat 17: Children, Nursery & Montessori Wooden Toys", title: "Montessori Balance Boards & Rainbow Arches", url: "kids-leisure.html?cat=cat-17", count: 7 },
       { name: "Cat 18: Luxury Pet Furniture & Elevated Feeders", title: "Elevated Dog Feeders & Pet Daybeds", url: "kids-leisure.html?cat=cat-18", count: 10 },
-      { name: "Cat 19: Seasonal, Festive & Holiday Decor", title: "Turned Christmas Trees & Menorahs", url: "kids-leisure.html?cat=cat-19", count: 10 },
-      { name: "Cat 20: Sacred, Meditation & Altar Crafts", title: "Jharokha Altars & Meditation Chowkis", url: "kids-leisure.html?cat=cat-20", count: 10 },
-      { name: "Cat 21: Games, Pastimes & Handcrafted Leisure", title: "Handcrafted Sheesham & Boxwood Chess", url: "kids-leisure.html?cat=cat-21", count: 10 },
-      { name: "Cat 46: Children's Furniture, Study Desks & Activity Tables", title: "Children's Desks & Front-Facing Book Slings", url: "kids-leisure.html?cat=cat-46", count: 10 },
+      { name: "Cat 20: Sacred, Meditation & Altar Crafts", title: "Jharokha Altars & Meditation Chowkis", url: "kids-leisure.html?cat=cat-20", count: 6 },
+      { name: "Cat 21: Games, Pastimes & Handcrafted Leisure", title: "Handcrafted Sheesham & Boxwood Chess", url: "kids-leisure.html?cat=cat-21", count: 4 },
+      { name: "Cat 46: Children's Furniture, Study Desks & Activity Tables", title: "Children's Desks & Front-Facing Book Slings", url: "kids-leisure.html?cat=cat-46", count: 7 },
       { name: "Cat 49: Religious, Cultural & Global Ethnic Statuary", title: "Hand-Carved Statuary & Garden Pagodas", url: "kids-leisure.html?cat=cat-49", count: 10 }
     ]
   }
 ];
+
+// Keep navigation taxonomy/counts aligned with the runtime catalog manifest.
+(function syncCatalogTaxonomy() {
+  const meta = window.ARAWALI_CATALOG_META;
+  if (!meta || !Array.isArray(meta.divisions)) return;
+  meta.divisions.forEach((division) => {
+    const target = window.EXPORT_DIVISIONS_DATA.find((item) => item.id === division.id);
+    if (!target) return;
+    target.skuCount = `${division.skuCount} SKUs`;
+    target.categories = (division.categories || []).map((cat) => ({
+      name: `Cat ${String(cat.no).padStart(2, '0')}: ${cat.title}`,
+      title: cat.title,
+      url: cat.url,
+      count: cat.count
+    }));
+  });
+})();
 
 function initCategoriesMegaMenu() {
   const dropdown = document.querySelector(".navbar .dropdown-categories");
@@ -2959,9 +2984,9 @@ function initCategoriesMegaMenu() {
       <div class="mega-tabs-header">
         <div class="mega-view-switch">
           <button type="button" class="mega-tab-btn active" id="megaTabInteractive">✦ Interactive Explorer</button>
-          <button type="button" class="mega-tab-btn" id="megaTabMyntra">▦ Full 50-Category Taxonomy</button>
+          <button type="button" class="mega-tab-btn" id="megaTabMyntra">▦ Full 48-Category Taxonomy</button>
         </div>
-        <span class="mega-tag-right">500 SKUs • 8 Master Divisions • FOB Mundra</span>
+        <span class="mega-tag-right">333 SKUs • 8 Master Divisions • FOB Mundra</span>
       </div>
 
       <!-- Tab 1: Endeavor 2-Panel View (Image 8) -->
@@ -2980,7 +3005,7 @@ function initCategoriesMegaMenu() {
         <div class="myntra-mega-menu" style="position: static; transform: none; width: 100%; box-shadow: none; border: none; padding: 0;">
           <!-- Col 1: Living/Dining & Storage -->
           <div class="myntra-mega-col">
-            <h4 class="mega-heading"><a href="living-dining.html">Living &amp; Dining (50)</a></h4>
+            <h4 class="mega-heading"><a href="living-dining.html">Living &amp; Dining (39)</a></h4>
             <ul class="mega-links-list">
               <li><a href="living-dining.html?cat=cat-03">Coffee &amp; Accent Tables</a></li>
               <li><a href="living-dining.html?cat=cat-05">Dining Tables &amp; Seating</a></li>
@@ -2988,7 +3013,7 @@ function initCategoriesMegaMenu() {
               <li><a href="living-dining.html?cat=cat-14">Luxury Bedroom Accents</a></li>
               <li><a href="living-dining.html?cat=cat-33">Hospitality Luggage Racks</a></li>
             </ul>
-            <h4 class="mega-heading"><a href="case-goods.html">Case Goods &amp; Storage (70)</a></h4>
+            <h4 class="mega-heading"><a href="case-goods.html">Case Goods &amp; Storage (47)</a></h4>
             <ul class="mega-links-list">
               <li><a href="case-goods.html?cat=cat-04">Credenzas &amp; Media Buffets</a></li>
               <li><a href="case-goods.html?cat=cat-07">Wall Shelves &amp; Organizers</a></li>
@@ -3002,11 +3027,10 @@ function initCategoriesMegaMenu() {
 
           <!-- Col 2: Kitchen, Tabletop & Culinary -->
           <div class="myntra-mega-col">
-            <h4 class="mega-heading"><a href="tabletop.html">Kitchen &amp; Culinary (70)</a></h4>
+            <h4 class="mega-heading"><a href="tabletop.html">Kitchen &amp; Culinary (35)</a></h4>
             <ul class="mega-links-list">
               <li><a href="tabletop.html?cat=cat-01">Charcuterie &amp; Salad Bowls</a></li>
               <li><a href="tabletop.html?cat=cat-09">Barware &amp; Mobile Bar Carts</a></li>
-              <li><a href="tabletop.html?cat=cat-15">Magnetic Knife Strips &amp; Spice</a></li>
               <li><a href="tabletop.html?cat=cat-22">Pour-Over Barista Stations</a></li>
               <li><a href="tabletop.html?cat=cat-31">Wine Riddling Racks &amp; Cellars</a></li>
               <li><a href="tabletop.html?cat=cat-37">Charger Plates &amp; Table Accents</a></li>
@@ -3016,7 +3040,7 @@ function initCategoriesMegaMenu() {
 
           <!-- Col 3: Wall Decor, Mirrors & Clocks -->
           <div class="myntra-mega-col">
-            <h4 class="mega-heading"><a href="wall-decor.html">Wall Decor &amp; Mirrors (60)</a></h4>
+            <h4 class="mega-heading"><a href="wall-decor.html">Wall Decor &amp; Mirrors (33)</a></h4>
             <ul class="mega-links-list">
               <li><a href="wall-decor.html?cat=cat-02">Pierced Iron Jaali Sconces</a></li>
               <li><a href="wall-decor.html?cat=cat-16">Kinetic Gear &amp; Sunburst Clocks</a></li>
@@ -3029,7 +3053,7 @@ function initCategoriesMegaMenu() {
 
           <!-- Col 4: Lighting, Hearth & Outdoor -->
           <div class="myntra-mega-col">
-            <h4 class="mega-heading"><a href="lighting-hearth.html">Lighting &amp; Hearth (50)</a></h4>
+            <h4 class="mega-heading"><a href="lighting-hearth.html">Lighting &amp; Hearth (43)</a></h4>
             <ul class="mega-links-list">
               <li><a href="lighting-hearth.html?cat=cat-06">Pierced Ambient Lanterns</a></li>
               <li><a href="lighting-hearth.html?cat=cat-12">5-Piece Fireplace Tool Sets</a></li>
@@ -3037,7 +3061,7 @@ function initCategoriesMegaMenu() {
               <li><a href="lighting-hearth.html?cat=cat-35">Linear Table Candelabras</a></li>
               <li><a href="lighting-hearth.html?cat=cat-41">Fireplace Screens &amp; Hoppers</a></li>
             </ul>
-            <h4 class="mega-heading"><a href="garden-outdoor.html">Garden &amp; Outdoor (60)</a></h4>
+            <h4 class="mega-heading"><a href="garden-outdoor.html">Garden &amp; Outdoor (46)</a></h4>
             <ul class="mega-links-list">
               <li><a href="garden-outdoor.html?cat=cat-10">Botanical Stands &amp; Planters</a></li>
               <li><a href="garden-outdoor.html?cat=cat-24">BBQ Meat Carving Blocks</a></li>
@@ -3050,7 +3074,7 @@ function initCategoriesMegaMenu() {
 
           <!-- Col 5: Office, Kids & Cultural -->
           <div class="myntra-mega-col">
-            <h4 class="mega-heading"><a href="office-vanity.html">Office &amp; Keepsakes (60)</a></h4>
+            <h4 class="mega-heading"><a href="office-vanity.html">Office &amp; Keepsakes (33)</a></h4>
             <ul class="mega-links-list">
               <li><a href="office-vanity.html?cat=cat-08">Book Keepsakes &amp; Paperweights</a></li>
               <li><a href="office-vanity.html?cat=cat-23">Architectural Ironmongery Pulls</a></li>
@@ -3059,7 +3083,7 @@ function initCategoriesMegaMenu() {
               <li><a href="office-vanity.html?cat=cat-36">Ergonomic Monitor Desk Risers</a></li>
               <li><a href="office-vanity.html?cat=cat-42">Carved Memory Keepsake Urns</a></li>
             </ul>
-            <h4 class="mega-heading"><a href="kids-leisure.html">Kids, Pets &amp; Heritage (80)</a></h4>
+            <h4 class="mega-heading"><a href="kids-leisure.html">Kids, Pets &amp; Heritage (57)</a></h4>
             <ul class="mega-links-list">
               <li><a href="kids-leisure.html?cat=cat-11">Spa Bathtub Caddies &amp; Mats</a></li>
               <li><a href="kids-leisure.html?cat=cat-17">Montessori Balance Boards</a></li>
@@ -3079,7 +3103,7 @@ function initCategoriesMegaMenu() {
           <span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E; display: inline-block;"></span>
           <span>✦ Direct Jodhpur Factory Consolidation • FOB Mundra • VRIKSH &amp; US Lacey Act Pre-Cleared</span>
         </div>
-        <a href="collections.html" class="mega-footer-link">Browse Complete 50-Category Directory (500 SKUs) →</a>
+        <a href="collections.html" class="mega-footer-link">Browse Complete 48-Category Directory (333 SKUs) →</a>
       </div>
     </div>
   `;
@@ -3115,25 +3139,25 @@ function initCategoriesMegaMenu() {
     if (!previewContainer) return;
     previewContainer.innerHTML = `
       <div class="panel-preview-card">
-        <span class="preview-pill">${d.badge}</span>
-        <h3 class="preview-title">${d.name}</h3>
-        <p class="preview-text">${d.description}</p>
+        <span class="preview-pill">${escapeHtml(d.badge)}</span>
+        <h3 class="preview-title">${escapeHtml(d.name)}</h3>
+        <p class="preview-text">${escapeHtml(d.description)}</p>
       </div>
 
       <div class="subcat-list-wrap">
         <div class="subcat-list-title">Subcategories &amp; Specialized Lines</div>
         <div class="preview-subcat-links">
           ${d.categories.map(c => `
-            <a href="${c.url}" class="preview-subcat-row">
-              <span>${c.title}</span>
-              <span class="count">${c.count} SKUs &rsaquo;</span>
+            <a href="${escapeHtml(c.url)}" class="preview-subcat-row">
+              <span>${escapeHtml(c.title)}</span>
+              <span class="count">${escapeHtml(c.count)} SKUs &rsaquo;</span>
             </a>
           `).join("")}
         </div>
       </div>
 
-      <a href="${d.targetUrl}" class="mega-explore-btn">
-        <span>Explore ${d.name} (${d.skuCount})</span>
+      <a href="${escapeHtml(d.targetUrl)}" class="mega-explore-btn">
+        <span>Explore ${escapeHtml(d.name)} (${escapeHtml(d.skuCount)})</span>
         <span>&rarr;</span>
       </a>
     `;
@@ -3145,13 +3169,13 @@ function initCategoriesMegaMenu() {
       const item = document.createElement("div");
       item.className = "mega-division-item" + (idx === 0 ? " active" : "");
       item.innerHTML = `
-        <div class="division-icon-box">${d.icon}</div>
+        <div class="division-icon-box">${escapeHtml(d.icon)}</div>
         <div class="division-meta">
           <div class="division-header-row">
-            <span class="division-name">${d.name}</span>
-            <span class="division-badge">${d.skuCount}</span>
+            <span class="division-name">${escapeHtml(d.name)}</span>
+            <span class="division-badge">${escapeHtml(d.skuCount)}</span>
           </div>
-          <div class="division-desc">${d.tagline}</div>
+          <div class="division-desc">${escapeHtml(d.tagline)}</div>
         </div>
       `;
 
@@ -3213,31 +3237,31 @@ function initHomeDivisionsShowcase() {
     if (!preview) return;
     preview.innerHTML = `
       <div>
-        <span class="showcase-preview-pill">${d.badge} • ${d.sla}</span>
-        <h3 class="showcase-preview-title">${d.name}</h3>
-        <p class="showcase-preview-desc">${d.description}</p>
+        <span class="showcase-preview-pill">${escapeHtml(d.badge)} • ${escapeHtml(d.sla)}</span>
+        <h3 class="showcase-preview-title">${escapeHtml(d.name)}</h3>
+        <p class="showcase-preview-desc">${escapeHtml(d.description)}</p>
 
         <div class="showcase-subcats-title">Specialized Export Subcategories &amp; Lines</div>
         <div class="showcase-subcats-grid">
           ${d.categories.map(c => `
-            <a href="${c.url}" class="showcase-subcat-row">
-              <span>${c.title}</span>
+            <a href="${escapeHtml(c.url)}" class="showcase-subcat-row">
+              <span>${escapeHtml(c.title)}</span>
               <span class="chevron">&rsaquo;</span>
             </a>
           `).join("")}
         </div>
 
         <div class="showcase-specs-row">
-          ${d.specs.map(s => `<span class="showcase-spec-pill">${s}</span>`).join("")}
+          ${d.specs.map(s => `<span class="showcase-spec-pill">${escapeHtml(s)}</span>`).join("")}
         </div>
       </div>
 
       <div class="showcase-actions-row">
-        <a href="${d.targetUrl}" class="showcase-cta-btn">
-          <span>Explore ${d.name} (${d.skuCount})</span>
+        <a href="${escapeHtml(d.targetUrl)}" class="showcase-cta-btn">
+          <span>Explore ${escapeHtml(d.name)} (${escapeHtml(d.skuCount)})</span>
           <span>&rarr;</span>
         </a>
-        <a href="collections.html" class="btn btn-outline" style="padding: 12px 22px; font-size: 0.88rem;">All 500 SKUs &rarr;</a>
+        <a href="collections.html" class="btn btn-outline" style="padding: 12px 22px; font-size: 0.88rem;">All ${escapeHtml((window.ARAWALI_CATALOG_META && window.ARAWALI_CATALOG_META.categories.reduce((n, c) => n + c.count, 0)) || 500)} SKUs &rarr;</a>
       </div>
     `;
   }
@@ -3247,13 +3271,13 @@ function initHomeDivisionsShowcase() {
     const item = document.createElement("div");
     item.className = "home-showcase-item" + (idx === 0 ? " active" : "");
     item.innerHTML = `
-      <div class="item-icon">${d.icon}</div>
+      <div class="item-icon">${escapeHtml(d.icon)}</div>
       <div class="item-meta">
         <div class="item-header-row">
-          <span class="item-title">${d.name}</span>
-          <span class="item-badge">${d.skuCount}</span>
+          <span class="item-title">${escapeHtml(d.name)}</span>
+          <span class="item-badge">${escapeHtml(d.skuCount)}</span>
         </div>
-        <div class="item-tagline">${d.tagline}</div>
+        <div class="item-tagline">${escapeHtml(d.tagline)}</div>
       </div>
     `;
 

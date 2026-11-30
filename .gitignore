@@ -5,6 +5,8 @@ Thumbs.db
 .vercel
 .superpowers/
 node_modules/
+__pycache__/
+.pytest_cache/
 
 # Lead submissions (PII — never commit)
 leads/*
